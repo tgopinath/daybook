@@ -158,6 +158,19 @@ export async function duplicateTask(task: Pick<WireTask, "id">) {
   }
 }
 
+/** Turns a task's subtasks into main tasks (pass `items` to use unsaved subtasks from the edit dialog). */
+export async function splitSubtasks(task: Pick<WireTask, "id">, items?: { title: string; done: boolean }[]) {
+  try {
+    const res = await api.post<{ created: number }>(`/api/tasks/${task.id}/split`, items ? { items } : {});
+    toast.success(`${res.created} ${res.created === 1 ? "subtask is" : "subtasks are"} now main tasks`);
+    return res.created;
+  } catch (err) {
+    toastError(err);
+  } finally {
+    refreshTasks();
+  }
+}
+
 export type BulkAction =
   | "complete"
   | "uncomplete"

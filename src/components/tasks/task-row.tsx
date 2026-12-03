@@ -12,15 +12,14 @@ import {
   Pencil,
   Repeat,
   Trash2,
-  Bell,
-} from "lucide-react";
+  Bell, ListTree } from "lucide-react";
 import { DemoBadge } from "@/components/ui/misc";
 import { Menu, type MenuItem } from "@/components/ui/menu";
 import { GoalChip } from "./goal-chip";
 import { useTz } from "@/lib/use-me";
 import { cn } from "@/lib/utils";
 import { openTaskDialog } from "./task-dialog";
-import { archiveTask, deleteTask, duplicateTask, toggleComplete, updateTask } from "./actions";
+import { archiveTask, deleteTask, duplicateTask, splitSubtasks, toggleComplete, updateTask } from "./actions";
 import { DueMenu, PriorityFlag, PriorityMenu } from "./pickers";
 import { dueInfo, fmtTime, moveToDay } from "./utils";
 import { isDone, type WireTask } from "./types";
@@ -208,6 +207,7 @@ export function TaskRow({ task: raw, onToggle, compact, selected, selectionMode,
       items={[
         { label: "Edit", icon: Pencil, onSelect: open },
         { label: "Duplicate", icon: Copy, onSelect: () => void duplicateTask(task) },
+        ...(task.subtaskCount > 0 ? [{ label: "Make subtasks main tasks", icon: ListTree, onSelect: () => void splitSubtasks(task) }] : []),
         { label: "Archive", icon: Archive, onSelect: () => void archiveTask(task) },
         ...(menuItems?.length ? [{ type: "separator" as const }, ...menuItems] : []),
         { type: "separator" },

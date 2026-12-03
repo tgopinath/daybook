@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } 
 import { DndContext, PointerSensor, KeyboardSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Download, GripVertical, Paperclip, Plus, Target, Trash2, X, Upload, Loader2 } from "lucide-react";
+import { Download, GripVertical, Paperclip, Plus, Target, Trash2, X, Upload, Loader2, ListTree } from "lucide-react";
 import { create } from "@/components/ui/store";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -15,7 +15,7 @@ import { api, useApi, refresh } from "@/lib/client";
 import { useMe, useTz } from "@/lib/use-me";
 import { browserTz, dayKey, zonedToUtc } from "@/lib/time";
 import { cn } from "@/lib/utils";
-import { deleteTask, refreshTasks, updateTask } from "./actions";
+import { deleteTask, refreshTasks, updateTask, splitSubtasks } from "./actions";
 import { PriorityFlag, TagInput } from "./pickers";
 import { fmtBytes, timeOfDay } from "./utils";
 import { RECURRENCE_OPTIONS, STATUS_META, STATUS_ORDER, type Priority, type TaskInit, type TaskStatus, type WireAttachment, type WireTask, type Recurrence } from "./types";
@@ -257,7 +257,18 @@ function TaskDialog({ open, id, init }: { open: boolean; id: string | null; init
             </div>
             <GoalPicker goalId={form.goalId} milestoneId={form.milestoneId} onChange={(g, m) => setForm((f) => (f ? { ...f, goalId: g, milestoneId: m } : f))} current={task?.goal ?? null} />
             <Textarea value={form.description} onChange={(e) => set("description", e.target.value)} placeholder="Add details, links or notes…" aria-label="Description" rows={3} />
-            <SubtaskEditor items={form.subtasks} onChange={(v) => set("subtasks", v)} />
+            <SubtaskEditor
+              items={form.subtasks}
+              onChange={(v) => set("subtasks", v)}
+              onSplit={
+                id
+                  ? async () => {
+                      const items = form.subtasks.filter((s) => s.title.trim()).map((s) => ({ title: s.title.trim(), done: s.done }));
+                      if (await splitSubtasks({ id }, items)) set("subtasks", []);
+                    }
+                  : undefined
+              }
+            />
             <Attachments taskId={id} existing={task?.attachments ?? []} queued={queued} onQueue={setQueued} />
           </div>
 
@@ -506,8 +517,9 @@ function EventPicker({ value, onChange, current }: { value: string; onChange: (v
 /* Subtasks                                                            */
 /* ------------------------------------------------------------------ */
 
-function SubtaskEditor({ items, onChange }: { items: SubItem[]; onChange: (v: SubItem[]) => void }) {
+function SubtaskEditor({ items, onChange, onSplit }: { items: SubItem[]; onChange: (v: SubItem[]) => void; onSplit?: () => Promise<void> }) {
   const [text, setText] = useState("");
+  const [splitting, setSplitting] = useState(false);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }));
   const done = items.filter((s) => s.done).length;
   const add = () => {
@@ -527,8 +539,25 @@ function SubtaskEditor({ items, onChange }: { items: SubItem[]; onChange: (v: Su
       <div className="mb-1.5 flex items-center justify-between">
         <h3 className="text-[13px] font-medium text-fg-2">Subtasks</h3>
         {items.length > 0 && (
-          <span className="text-[12px] text-fg-3 tabular-nums">
-            {done}/{items.length}
+          <span className="flex items-center gap-2">
+            <span className="text-[12px] text-fg-3 tabular-nums">
+              {done}/{items.length}
+            </span>
+            {onSplit && (
+              <Button
+                size="sm"
+                variant="secondary"
+                loading={splitting}
+                title="Turn each subtask into its own task, with this task's due date, priority, goal and tags"
+                onClick={async () => {
+                  setSplitting(true);
+                  await onSplit();
+                  setSplitting(false);
+                }}
+              >
+                {!splitting && <ListTree className="h-3.5 w-3.5" />} Make main tasks
+              </Button>
+            )}
           </span>
         )}
       </div>
