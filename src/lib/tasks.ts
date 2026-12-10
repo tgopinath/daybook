@@ -5,8 +5,9 @@ import { z } from "zod";
 import type { Prisma, Task, TaskStatus } from "@prisma/client";
 import { db } from "./db";
 import { ApiError } from "./api";
-import { nextOccurrence } from "./recurrence";
+import { monthsFromRule, nextOccurrence } from "./recurrence";
 import { dayRange, addDaysKey, zonedToUtc } from "./time";
+import { AMOUNT_LIMIT } from "./money";
 
 /* ------------------------------------------------------------------ */
 /* Shape                                                               */
@@ -18,6 +19,7 @@ export const taskInclude = {
   goal: { select: { id: true, title: true, color: true } },
   milestone: { select: { id: true, title: true } },
   event: { select: { id: true, title: true, start: true, end: true } },
+  vaultItem: { select: { id: true, title: true, category: true, deletedAt: true } },
   subtasks: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] },
   tags: { include: { tag: { select: { id: true, name: true } } } },
   attachments: { select: { id: true, fileName: true, mimeType: true, size: true, createdAt: true }, orderBy: { createdAt: "asc" } },
@@ -26,9 +28,11 @@ export const taskInclude = {
 export type TaskWithRelations = Prisma.TaskGetPayload<{ include: typeof taskInclude }>;
 
 export function serializeTask(t: TaskWithRelations) {
-  const { tags, ...rest } = t;
+  const { tags, vaultItem, ...rest } = t;
   return {
     ...rest,
+    // A vault entry in Recently Deleted no longer shows as linked.
+    vaultItem: vaultItem && !vaultItem.deletedAt ? { id: vaultItem.id, title: vaultItem.title, category: vaultItem.category } : null,
     tags: tags.map((x) => x.tag),
     subtaskCount: t.subtasks.length,
     subtaskDone: t.subtasks.filter((s) => s.done).length,
@@ -84,6 +88,9 @@ export const taskFields = {
   recurrenceRule: z.string().max(200).nullable().optional(),
   reminderAt: dateish,
   focusRank: z.number().int().min(1).max(3).nullable().optional(),
+  amount: z.number().int().min(0).max(AMOUNT_LIMIT).nullable().optional(),
+  templateKey: z.string().max(40).nullable().optional(),
+  vaultItemId: optId,
   sortOrder: z.number().finite().optional(),
   tags: z.array(z.string().trim().min(1).max(40)).max(30).optional(),
   subtasks: z.array(subtaskInput).max(100).optional(),
@@ -128,6 +135,7 @@ async function assertOwned(userId: string, input: TaskInput) {
   if (input.milestoneId)
     check("Milestone", db.milestone.findFirst({ where: { id: input.milestoneId, goal: { userId } }, select: { id: true } }));
   if (input.eventId) check("Event", db.calendarEvent.findFirst({ where: { id: input.eventId, userId }, select: { id: true } }));
+  if (input.vaultItemId) check("Vault entry", db.vaultItem.findFirst({ where: { id: input.vaultItemId, userId, deletedAt: null }, select: { id: true } }));
   await Promise.all(checks);
 }
 
@@ -154,6 +162,9 @@ export async function buildTaskData(
     "recurrence",
     "recurrenceRule",
     "focusRank",
+    "amount",
+    "templateKey",
+    "vaultItemId",
     "sortOrder",
   ] as const;
   for (const k of keys) if (input[k] !== undefined) (data as Record<string, unknown>)[k] = input[k];
@@ -290,7 +301,7 @@ export async function completeTask(userId: string, task: TaskWithRelations) {
   if (recurring) {
     const anchor = task.dueDate ?? now;
     const after = new Date(Math.max(anchor.getTime(), now.getTime()));
-    const nextDue = nextOccurrence(anchor, { recurrence: task.recurrence }, after);
+    const nextDue = nextOccurrence(anchor, { recurrence: task.recurrence, intervalMonths: monthsFromRule(task.recurrenceRule) }, after);
     if (nextDue) {
       const delta = nextDue.getTime() - anchor.getTime();
       next = await db.task.create({
@@ -309,6 +320,9 @@ export async function completeTask(userId: string, task: TaskWithRelations) {
           recurrence: task.recurrence,
           recurrenceRule: task.recurrenceRule,
           reminderAt: task.reminderAt ? new Date(task.reminderAt.getTime() + delta) : null,
+          amount: task.amount,
+          templateKey: task.templateKey,
+          vaultItemId: task.vaultItemId,
           sortOrder: task.sortOrder,
           isDemo: task.isDemo,
           subtasks: { create: task.subtasks.map((s, i) => ({ title: s.title, sortOrder: i })) },

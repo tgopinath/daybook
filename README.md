@@ -176,6 +176,16 @@ The server dispatcher (`src/lib/dispatcher.ts`) runs every 30 seconds inside the
 
 Quick Capture (⌘K) parses input locally with `chrono-node` ("Basic parsing") and can upgrade the parse with the model ("Parsed by AI"). Recurring or ambiguous entries always show a preview before saving.
 
+Quick Capture also understands **Tamil and Tanglish** dates and times without AI (`src/lib/ai/tamil.ts`): a pre-processing layer rewrites phrases like *naalai kaalai 9 mani*, *இன்று மாலை 6 மணிக்கு*, *aduththa vaaram*, *velli kizhamai*, *ovvoru maasam 5 thethi* or *3 naal kalichu* into English that chrono already parses, and leaves the rest of the words as the title. Common spellings are folded together (naalaikku / nalaiku / naalaiku). Words that double as nouns (*velli* = silver, *malai* = hill, *Mani* the name) only count next to another date or time word.
+
+### Bills & renewals (life-admin templates)
+
+Tasks → **Bills & renewals** (or New → *Bill or renewal*, or `/tasks?templates=1`) opens a gallery of ready-made recurring tasks for Indian households: EB bill, water tax, property tax, LIC premium, vehicle insurance, FC / permit, PUC, gas cylinder booking, school fees, rent, credit card bill, mobile / DTH recharge, income tax filing (31 July) and FD maturity (`src/lib/life-admin.ts`). Each comes with a default repeat (including every 2, 3 or 6 months, stored as `Task.recurrenceRule = "every N months"`) and a lead-time reminder at 09:00. The person sets the date and amount (`Task.amount`, minor units of their currency), and can save the reference number to the vault or link an existing vault entry (`Task.vaultItemId`). The vault's usual rules apply: passwords, PINs and card numbers are refused, and the credit-card template doesn't offer a vault entry at all.
+
+### Focus timer
+
+Any open task's menu (and the task dialog) has **Start focus**: a Pomodoro session, 25 / 5 by default, adjustable from 5–120 minutes of focus and 1–30 of break. A `FocusSession` row stores the end time, not a ticking counter, so the floating timer survives reloads, background tabs and closed apps. When it reaches zero with the app open, the app finishes it, chimes and offers the break; otherwise the dispatcher finishes it and sends an in-app notification plus Web Push (never WhatsApp). Focused minutes are added to `Task.focusMinutes`; **Insights → Focus time** charts them per day for the last 7 days.
+
 ## Keyboard shortcuts
 
 | Keys | Action |

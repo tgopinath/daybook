@@ -2,6 +2,7 @@ import "server-only";
 import type { Reminder } from "@prisma/client";
 import { db } from "./db";
 import { notify } from "./notify";
+import { dispatchFocus } from "./focus";
 import * as webpush from "web-push";
 import { nextOccurrence, nextOccurrenceTz, type RecurrenceSpec } from "./recurrence";
 
@@ -337,14 +338,14 @@ async function resurfaceSnoozed(now: Date) {
 
 const g = globalThis as unknown as { __daybookDispatchRunning?: Promise<DispatchResult> };
 
-export type DispatchResult = { reminders: number; overdue: number; calendar: number; resurfaced: number; ms: number; skipped?: boolean };
+export type DispatchResult = { reminders: number; overdue: number; calendar: number; resurfaced: number; focus: number; ms: number; skipped?: boolean };
 
 /** Runs one scheduler pass. Concurrent calls in the same process share the in-flight run. */
 export function runDispatcher(now = new Date()): Promise<DispatchResult> {
   if (g.__daybookDispatchRunning) return g.__daybookDispatchRunning.then((r) => ({ ...r, skipped: true }));
   const started = Date.now();
   const p = (async () => {
-    const out: DispatchResult = { reminders: 0, overdue: 0, calendar: 0, resurfaced: 0, ms: 0 };
+    const out: DispatchResult = { reminders: 0, overdue: 0, calendar: 0, resurfaced: 0, focus: 0, ms: 0 };
     const step = async (name: keyof Omit<DispatchResult, "ms" | "skipped">, fn: (d: Date) => Promise<number>) => {
       try {
         out[name] = await fn(now);
@@ -356,6 +357,7 @@ export function runDispatcher(now = new Date()): Promise<DispatchResult> {
     await step("calendar", dispatchCalendar);
     await step("resurfaced", resurfaceSnoozed);
     await step("overdue", dispatchOverdue);
+    await step("focus", dispatchFocus);
     out.ms = Date.now() - started;
     return out;
   })();

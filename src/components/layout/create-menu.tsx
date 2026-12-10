@@ -2,11 +2,12 @@
 import type { ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  AppWindow, Bell, BookOpen, Briefcase, CalendarDays, CheckSquare, Heart, History, Images, Mountain, Repeat, Smile, StickyNote, Target, Upload, Wallet, Zap,
+  AppWindow, Bell, ReceiptIndianRupee, BookOpen, Briefcase, CalendarDays, CheckSquare, Heart, History, Images, Mountain, Repeat, Smile, StickyNote, Target, Upload, Wallet, Zap,
   type LucideIcon,
 } from "lucide-react";
 import { Menu, type MenuItem } from "@/components/ui/menu";
 import { openTaskDialog } from "@/components/tasks/task-dialog";
+import { openLifeAdmin } from "@/components/tasks/life-admin-gallery";
 import { openEventDialog } from "@/components/calendar/event-dialog";
 import { openTxDialog } from "@/components/finance/transaction-dialog";
 import { openQuickCapture } from "@/lib/ui-store";
@@ -45,6 +46,7 @@ export function CreateMenu({ trigger, align = "start", onNavigate }: { trigger: 
 
   const entries: Entry[] = [
     { label: "Task", icon: CheckSquare, shortcut: "N", run: () => openTaskDialog() },
+    { label: "Bill or renewal", icon: ReceiptIndianRupee, run: () => openLifeAdmin() },
     { label: "Journal entry", icon: BookOpen, page: "/journal", href: "/journal?new=1" },
     { label: "Note", icon: StickyNote, page: "/notes", href: "/notes?new=1" },
     { label: "Event", icon: CalendarDays, page: "/calendar", run: () => openEventDialog({}) },

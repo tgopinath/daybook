@@ -26,6 +26,13 @@ export type WireTask = {
   recurrenceRule: string | null;
   reminderAt: string | null;
   focusRank: number | null;
+  /** Minor units of the user's currency (bills from life-admin templates). */
+  amount: number | null;
+  templateKey: string | null;
+  vaultItemId: string | null;
+  vaultItem: { id: string; title: string; category: string } | null;
+  /** Minutes logged by focus sessions. */
+  focusMinutes: number;
   sortOrder: number;
   completedAt: string | null;
   archivedAt: string | null;

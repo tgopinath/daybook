@@ -106,7 +106,7 @@ export async function seedDemoData(userId: string, tz: string) {
     { title: "Book dentist appointment", priority: "MEDIUM", dueDate: at(0, "17:00"), categoryId: personal.id, focusRank: 3 },
     { title: "30 minute easy run", priority: "MEDIUM", dueDate: at(0, "07:30"), categoryId: health.id, goalId: fitness.id, status: "COMPLETED", completedAt: at(0, "07:45") },
     { title: "Reply to recruiter email", priority: "LOW", dueDate: at(0, "12:00"), categoryId: work.id, status: "COMPLETED", completedAt: at(0, "09:10") },
-    { title: "Pay electricity bill", priority: "HIGH", dueDate: at(-1, "18:00"), categoryId: personal.id },
+    { title: "Pay electricity bill", priority: "HIGH", dueDate: at(-1, "18:00"), categoryId: personal.id, amount: 184000, templateKey: "eb-bill", recurrence: "MONTHLY", recurrenceRule: "every 2 months" },
     { title: "Review quarterly budget", priority: "MEDIUM", dueDate: at(-2, "17:00"), categoryId: personal.id },
     { title: "Export hero images for case study", priority: "MEDIUM", dueDate: at(1, "15:00"), categoryId: work.id, projectId: portfolio.id, goalId: career.id },
     { title: "Interval run: 6 × 400m", priority: "MEDIUM", dueDate: at(2, "07:00"), categoryId: health.id, goalId: fitness.id },
@@ -133,6 +133,24 @@ export async function seedDemoData(userId: string, tz: string) {
         { taskId: slides.id, title: "Dry run", sortOrder: 2 },
       ],
     });
+  }
+
+  // Focus sessions over the past week so Insights → Focus time has a chart.
+  const focusTasks = await db.task.findMany({ where: { userId, title: { in: ["Prepare slides for design review", "Write case study 2 outline", "Export hero images for case study"] } }, select: { id: true } });
+  if (focusTasks.length) {
+    const plan = [[0, "09:00", 25], [0, "11:00", 25], [-1, "10:00", 50], [-1, "15:00", 25], [-2, "09:30", 25], [-3, "14:00", 50], [-3, "16:00", 25], [-4, "10:00", 25], [-5, "09:00", 50], [-6, "11:00", 25]] as const;
+    const sessions = plan.map(([d, time, minutes], i) => {
+      const startedAt = at(d, time);
+      const endsAt = new Date(startedAt.getTime() + minutes * 60_000);
+      return { userId, isDemo, taskId: focusTasks[i % focusTasks.length]!.id, kind: "focus", plannedMinutes: minutes, breakMinutes: minutes >= 50 ? 10 : 5, startedAt, endsAt, endedAt: endsAt, minutes, status: "COMPLETED" as const, notified: true };
+    });
+    // Only sessions that have already happened (today's later ones would be in the future).
+    const past = sessions.filter((x) => x.endsAt.getTime() <= Date.now());
+    await db.focusSession.createMany({ data: past });
+    for (const t of focusTasks) {
+      const total = past.filter((x) => x.taskId === t.id).reduce((n, x) => n + x.minutes, 0);
+      if (total) await db.task.update({ where: { id: t.id }, data: { focusMinutes: total } });
+    }
   }
 
   const habitDefs = [
@@ -373,6 +391,7 @@ function nextSlot(hours: number) {
 export async function clearDemoData(userId: string) {
   const where = { userId, isDemo: true };
   await db.$transaction([
+    db.focusSession.deleteMany({ where }),
     db.task.deleteMany({ where }),
     db.goal.deleteMany({ where }),
     db.reminder.deleteMany({ where }),
@@ -401,6 +420,7 @@ export async function clearDemoData(userId: string) {
 export async function hasDemoData(userId: string) {
   const where = { userId, isDemo: true };
   const counts = await Promise.all([
+    db.focusSession.count({ where }),
     db.task.count({ where }),
     db.goal.count({ where }),
     db.reminder.count({ where }),

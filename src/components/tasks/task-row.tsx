@@ -12,11 +12,14 @@ import {
   Pencil,
   Repeat,
   Trash2,
-  Bell, ListTree } from "lucide-react";
+  Bell, ListTree, Timer, KeyRound } from "lucide-react";
 import { DemoBadge } from "@/components/ui/misc";
 import { Menu, type MenuItem } from "@/components/ui/menu";
 import { GoalChip } from "./goal-chip";
-import { useTz } from "@/lib/use-me";
+import { useMe, useTz } from "@/lib/use-me";
+import { formatMoney } from "@/lib/money";
+import { formatMinutes } from "@/lib/focus-math";
+import { openFocus } from "@/components/focus/focus-timer";
 import { cn } from "@/lib/utils";
 import { openTaskDialog } from "./task-dialog";
 import { archiveTask, deleteTask, duplicateTask, splitSubtasks, toggleComplete, updateTask } from "./actions";
@@ -139,6 +142,8 @@ const REVEAL = 148;
 
 export function TaskRow({ task: raw, onToggle, compact, selected, selectionMode, onSelect: onSelectRaw, dragHandle, hideDue, hideGoal, trailing, menuItems, className }: TaskRowProps) {
   const tz = useTz();
+  const { data: me } = useMe();
+  const currency = me?.settings.currency ?? "INR";
   const task = withDefaults(raw);
   const onSelect = onSelectRaw ? (t: TaskRowTask, e: MouseEvent | KeyboardEvent) => onSelectRaw(t as WireTask, e) : undefined;
   const done = isDone(task);
@@ -206,6 +211,7 @@ export function TaskRow({ task: raw, onToggle, compact, selected, selectionMode,
       }
       items={[
         { label: "Edit", icon: Pencil, onSelect: open },
+        ...(!done ? [{ label: "Start focus", icon: Timer, onSelect: () => openFocus({ id: task.id, title: task.title }) }] : []),
         { label: "Duplicate", icon: Copy, onSelect: () => void duplicateTask(task) },
         ...(task.subtaskCount > 0 ? [{ label: "Make subtasks main tasks", icon: ListTree, onSelect: () => void splitSubtasks(task) }] : []),
         { label: "Archive", icon: Archive, onSelect: () => void archiveTask(task) },
@@ -230,6 +236,18 @@ export function TaskRow({ task: raw, onToggle, compact, selected, selectionMode,
           {task.attachmentCount}
         </span>
       )}
+      {task.amount != null && task.amount > 0 && (
+        <span className="shrink-0 tabular-nums text-fg-2" title="Amount">
+          {formatMoney(task.amount, currency, { hideZeroDecimals: true })}
+        </span>
+      )}
+      {task.focusMinutes > 0 && !compact && (
+        <span className="hidden items-center gap-0.5 tabular-nums sm:inline-flex" title="Focused time">
+          <Timer className="h-3.5 w-3.5" />
+          {formatMinutes(task.focusMinutes)}
+        </span>
+      )}
+      {task.vaultItem && !compact && <KeyRound className="hidden h-3.5 w-3.5 shrink-0 sm:block" aria-label={`Linked to vault: ${task.vaultItem.title}`} />}
       {task.recurrence !== "NONE" && <Repeat className="h-3.5 w-3.5 shrink-0" aria-label="Repeats" />}
       {task.reminderAt && !done && <Bell className="hidden h-3.5 w-3.5 shrink-0 sm:block" aria-label="Has reminder" />}
       {task.goal && !hideGoal && <GoalChip goal={task.goal} className={cn("hidden sm:inline-flex", compact && "max-w-[120px]")} />}
@@ -416,6 +434,9 @@ function withDefaults(t: TaskRowTask) {
     reminderAt: t.reminderAt ?? null,
     startTime: t.startTime ?? null,
     isDemo: t.isDemo ?? false,
+    amount: t.amount ?? null,
+    focusMinutes: t.focusMinutes ?? 0,
+    vaultItem: t.vaultItem ?? null,
   };
 }
 

@@ -3,7 +3,12 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } 
 import { DndContext, PointerSensor, KeyboardSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Download, GripVertical, Paperclip, Plus, Target, Trash2, X, Upload, Loader2, ListTree } from "lucide-react";
+import { Download, GripVertical, Paperclip, Plus, Target, Trash2, X, Upload, Loader2, ListTree, Timer, KeyRound } from "lucide-react";
+import Link from "next/link";
+import { openFocus } from "@/components/focus/focus-timer";
+import { formatMinutes } from "@/lib/focus-math";
+import { currencySymbol, parseAmount, toInputString } from "@/lib/money";
+import { monthsFromRule, monthsRule } from "@/lib/recurrence";
 import { create } from "@/components/ui/store";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -64,7 +69,11 @@ type Form = {
   milestoneId: string;
   eventId: string;
   recurrence: Recurrence;
+  /** MONTHLY every N months (kept in recurrenceRule). */
+  everyMonths: number;
   reminderLocal: string;
+  amount: string;
+  vaultItemId: string;
   tags: string[];
   subtasks: SubItem[];
 };
@@ -85,7 +94,7 @@ function toLocalDateTime(v: string | null | undefined, tz: string) {
   return `${dayKey(d, tz)}T${timeOfDay(d, tz)}`;
 }
 
-function formFrom(src: Partial<TaskInit> & Partial<Pick<WireTask, "subtasks">>, tz: string, defaultPriority: Priority): Form {
+function formFrom(src: Partial<TaskInit> & Partial<Pick<WireTask, "subtasks" | "recurrenceRule" | "amount" | "vaultItemId">>, tz: string, defaultPriority: Priority, currency = "INR"): Form {
   return {
     title: src.title ?? "",
     description: src.description ?? "",
@@ -100,7 +109,10 @@ function formFrom(src: Partial<TaskInit> & Partial<Pick<WireTask, "subtasks">>, 
     milestoneId: src.milestoneId ?? "",
     eventId: src.eventId ?? "",
     recurrence: src.recurrence ?? "NONE",
+    everyMonths: src.recurrence === "MONTHLY" ? monthsFromRule(src.recurrenceRule) : 1,
     reminderLocal: toLocalDateTime(src.reminderAt, tz),
+    amount: src.amount ? toInputString(src.amount, currency) : "",
+    vaultItemId: src.vaultItemId ?? "",
     tags: src.tags ?? [],
     subtasks: (src.subtasks ?? []).map((s) => ({ key: newKey(), id: s.id, title: s.title, done: s.done })),
   };
@@ -110,6 +122,7 @@ function TaskDialog({ open, id, init }: { open: boolean; id: string | null; init
   const tz = useTz();
   const { data: me } = useMe();
   const defaultPriority = (me?.settings.defaultPriority ?? "MEDIUM") as Priority;
+  const currency = me?.settings.currency ?? "INR";
   const { data, error, isLoading } = useApi<{ item: WireTask }>(id ? `/api/tasks/${id}` : null, { revalidateOnFocus: false });
   const task = data?.item ?? null;
 
@@ -130,10 +143,11 @@ function TaskDialog({ open, id, init }: { open: boolean; id: string | null; init
           },
           tz,
           defaultPriority,
+          currency,
         ),
       );
     }
-  }, [id, task, form, tz, defaultPriority]);
+  }, [id, task, form, tz, defaultPriority, currency]);
 
   // New task: apply the user's default priority once settings load (unless prefilled).
   const appliedDefault = useRef(false);
@@ -155,6 +169,8 @@ function TaskDialog({ open, id, init }: { open: boolean; id: string | null; init
     if (!form.title.trim()) errs.title = "Give the task a title";
     if (form.startTime && form.endTime && form.endTime < form.startTime) errs.endTime = "End time is before start time";
     if (form.recurrence !== "NONE" && !form.dueDay) errs.dueDay = "Repeating tasks need a due date";
+    const amount = form.amount.trim() ? parseAmount(form.amount, currency) : null;
+    if (form.amount.trim() && amount === null) errs.amount = "Enter an amount like 1250 or 1,250.50";
     setErrors(errs);
     if (Object.keys(errs).length) return;
 
@@ -172,6 +188,14 @@ function TaskDialog({ open, id, init }: { open: boolean; id: string | null; init
       milestoneId: form.goalId ? form.milestoneId || null : null,
       eventId: form.eventId || null,
       recurrence: form.recurrence,
+      // "every N months" lives in recurrenceRule; other rules (imports) are left alone unless the repeat changed.
+      ...(form.recurrence === "MONTHLY"
+        ? { recurrenceRule: monthsRule(form.everyMonths) }
+        : !task || task.recurrence !== form.recurrence
+          ? { recurrenceRule: null }
+          : {}),
+      amount,
+      vaultItemId: form.vaultItemId || null,
       reminderAt: rDay && rTime ? zonedToUtc(rDay, rTime, tz).toISOString() : null,
       tags: form.tags,
       subtasks: form.subtasks.filter((s) => s.title.trim()).map((s) => ({ id: s.id, title: s.title.trim(), done: s.done })),
@@ -208,6 +232,18 @@ function TaskDialog({ open, id, init }: { open: boolean; id: string | null; init
           }}
         >
           <Trash2 className="h-4 w-4" /> Delete
+        </Button>
+      )}
+      {id && task && task.status !== "COMPLETED" && task.status !== "CANCELLED" && (
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => {
+            close();
+            openFocus({ id: task.id, title: task.title });
+          }}
+        >
+          <Timer className="h-4 w-4" /> Focus
         </Button>
       )}
       <span className="mr-auto hidden text-[11.5px] text-fg-3 sm:inline">⌘↵ to save</span>
@@ -319,12 +355,26 @@ function TaskDialog({ open, id, init }: { open: boolean; id: string | null; init
               </Field>
             </div>
             <Field label="Repeat" hint={form.recurrence !== "NONE" ? "Next one is created when you complete this" : undefined}>
-              <Select value={form.recurrence} onChange={(e) => set("recurrence", e.target.value as Recurrence)}>
+              <Select
+                value={form.recurrence === "MONTHLY" && form.everyMonths > 1 ? `MONTHLY:${form.everyMonths}` : form.recurrence}
+                onChange={(e) => {
+                  const [r, n] = e.target.value.split(":");
+                  setForm((f) => (f ? { ...f, recurrence: r as Recurrence, everyMonths: Number(n) || 1 } : f));
+                }}
+              >
                 {RECURRENCE_OPTIONS.map((o) => (
                   <option key={o.value} value={o.value}>
                     {o.label}
                   </option>
                 ))}
+                {MONTH_INTERVALS.filter((n) => n > 1).map((n) => (
+                  <option key={n} value={`MONTHLY:${n}`}>
+                    Every {n} months
+                  </option>
+                ))}
+                {form.recurrence === "MONTHLY" && form.everyMonths > 1 && !MONTH_INTERVALS.includes(form.everyMonths) && (
+                  <option value={`MONTHLY:${form.everyMonths}`}>Every {form.everyMonths} months</option>
+                )}
                 {!RECURRENCE_OPTIONS.some((o) => o.value === form.recurrence) && <option value={form.recurrence}>{form.recurrence.toLowerCase()}</option>}
               </Select>
             </Field>
@@ -338,6 +388,15 @@ function TaskDialog({ open, id, init }: { open: boolean; id: string | null; init
                 )}
               </div>
             </Field>
+            <Field label={`Amount (${currencySymbol(currency)})`} error={errors.amount} hint={!errors.amount && form.amount ? "For bills and payments" : undefined}>
+              <Input inputMode="decimal" value={form.amount} onChange={(e) => set("amount", e.target.value)} placeholder="Optional" aria-label="Amount" />
+            </Field>
+            <VaultPicker value={form.vaultItemId} onChange={(v) => set("vaultItemId", v)} current={task?.vaultItem ?? null} />
+            {task && task.focusMinutes > 0 && (
+              <p className="inline-flex items-center gap-1.5 text-[12.5px] text-fg-2">
+                <Timer className="h-3.5 w-3.5 text-fg-3" /> {formatMinutes(task.focusMinutes)} focused
+              </p>
+            )}
             <RefPicker kind="category" value={form.categoryId} onChange={(v) => set("categoryId", v)} />
             <RefPicker kind="project" value={form.projectId} onChange={(v) => set("projectId", v)} />
             <Field label="Tags">
@@ -354,6 +413,35 @@ function TaskDialog({ open, id, init }: { open: boolean; id: string | null; init
 /* ------------------------------------------------------------------ */
 /* Pickers                                                             */
 /* ------------------------------------------------------------------ */
+
+const MONTH_INTERVALS = [1, 2, 3, 6];
+
+/** Link a vault entry (policy / consumer number). Values stay in the vault; only the title shows here. */
+function VaultPicker({ value, onChange, current }: { value: string; onChange: (v: string) => void; current: { id: string; title: string; category: string } | null }) {
+  const { data, error } = useApi<{ items: { id: string; title: string; category: string }[] }>("/api/vault");
+  const items = data?.items ?? [];
+  const known = items.some((i) => i.id === value) || !value;
+  return (
+    <div className="flex flex-col gap-1">
+      <Field label="Vault entry" hint={error ? "The vault isn't available right now" : value ? undefined : "Link a policy or consumer number"}>
+        <Select value={value} onChange={(e) => onChange(e.target.value)} aria-label="Vault entry">
+          <option value="">None</option>
+          {items.map((i) => (
+            <option key={i.id} value={i.id}>
+              {i.title} · {i.category}
+            </option>
+          ))}
+          {!known && current && <option value={current.id}>{current.title}</option>}
+        </Select>
+      </Field>
+      {value && (
+        <Link href="/vault" className="inline-flex items-center gap-1 self-start text-xs font-medium text-primary">
+          <KeyRound className="h-3 w-3" /> Open in vault
+        </Link>
+      )}
+    </div>
+  );
+}
 
 function RefPicker({ kind, value, onChange }: { kind: "category" | "project"; value: string; onChange: (v: string) => void }) {
   const url = kind === "category" ? "/api/categories?kind=task" : "/api/projects";

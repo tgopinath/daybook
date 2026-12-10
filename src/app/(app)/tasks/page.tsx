@@ -1,6 +1,8 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
-import { CalendarDays, CheckCircle2, Columns3, Flag, Inbox, List, ListTodo, Plus, SearchX, Sun, AlarmClock, CalendarClock, Target } from "lucide-react";
+import { CalendarDays, CheckCircle2, Columns3, Flag, Inbox, List, ListTodo, Plus, SearchX, Sun, AlarmClock, CalendarClock, Target, ReceiptIndianRupee } from "lucide-react";
+import { openLifeAdmin } from "@/components/tasks/life-admin-gallery";
+import { useCreateParam } from "@/lib/use-create-param";
 import { Button } from "@/components/ui/button";
 import { Card, EmptyState, PageHeader, Segmented, SkeletonList } from "@/components/ui/misc";
 import { openTaskDialog } from "@/components/tasks/task-dialog";
@@ -65,6 +67,8 @@ export default function TasksPage() {
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const anchor = useRef<string | null>(null);
+  // /tasks?templates=1 (or =eb-bill) opens the bills & renewals gallery.
+  useCreateParam("templates", (v) => openLifeAdmin(v === "1" ? undefined : v));
 
   useEffect(() => {
     const h = setTimeout(() => setQ(search.trim()), 250);
@@ -238,9 +242,15 @@ export default function TasksPage() {
         title="Tasks"
         description={counts ? `${counts.all} open · ${counts.today} due today${counts.overdue ? ` · ${counts.overdue} overdue` : ""}` : undefined}
         actions={
-          <Button onClick={() => openTaskDialog(newTaskInit())}>
-            <Plus className="h-4 w-4" /> New task
-          </Button>
+          <>
+            <Button variant="outline" onClick={() => openLifeAdmin()} aria-label="Bills and renewals templates">
+              <ReceiptIndianRupee className="h-4 w-4" /> <span className="hidden sm:inline">Bills &amp; renewals</span>
+              <span className="sm:hidden">Templates</span>
+            </Button>
+            <Button onClick={() => openTaskDialog(newTaskInit())}>
+              <Plus className="h-4 w-4" /> New task
+            </Button>
+          </>
         }
       >
         <div className="flex flex-col gap-3">

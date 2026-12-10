@@ -112,6 +112,7 @@ model User {
   driveFiles        DriveFile[]
   backupCodes       BackupCode[]
   appLinks          AppLink[]
+  focusSessions     FocusSession[]
 }
 
 model Session {
@@ -238,6 +239,10 @@ model Task {
   recurrenceRule String?       // e.g. "every 2 days" / interval JSON for CUSTOM
   reminderAt     DateTime?
   focusRank      Int?          // 1..3 when pinned to Today's Focus
+  amount         Int?          // bills etc.: minor units of UserSettings.currency
+  templateKey    String?       // life-admin template it was created from (src/lib/life-admin.ts)
+  vaultItemId    String?       // optional link to a vault entry (policy / consumer number)
+  focusMinutes   Int           @default(0) // total minutes logged by focus sessions
   sortOrder      Float         @default(0)
   completedAt    DateTime?
   archivedAt     DateTime?
@@ -251,6 +256,8 @@ model Task {
   goal           Goal?         @relation(fields: [goalId], references: [id], onDelete: SetNull)
   milestone      Milestone?    @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
   event          CalendarEvent? @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  vaultItem      VaultItem?    @relation(fields: [vaultItemId], references: [id], onDelete: SetNull)
+  focusSessions  FocusSession[]
   subtasks       Subtask[]
   tags           TaskTag[]
   attachments    Attachment[]
@@ -259,6 +266,7 @@ model Task {
   @@index([userId, dueDate])
   @@index([userId, deletedAt])
   @@index([goalId])
+  @@index([vaultItemId])
 }
 
 model Subtask {
@@ -484,6 +492,7 @@ model VaultItem {
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
   user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tasks      Task[]
 
   @@index([userId, category])
 }
@@ -949,4 +958,37 @@ model AppLink {
   user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, sortOrder])
+}
+
+// Pomodoro / focus timer. The running session stores its end time (not a
+// ticking counter), so the timer survives reloads and closed tabs; the
+// dispatcher completes sessions whose end time has passed and notifies.
+enum FocusStatus {
+  RUNNING
+  COMPLETED
+  CANCELLED
+}
+
+model FocusSession {
+  id             String      @id @default(cuid())
+  userId         String
+  taskId         String?
+  kind           String      @default("focus") // focus | break
+  plannedMinutes Int
+  breakMinutes   Int         @default(5) // break to offer after a focus session
+  startedAt      DateTime    @default(now())
+  endsAt         DateTime
+  endedAt        DateTime?
+  minutes        Int         @default(0) // focused minutes logged (0 for breaks)
+  status         FocusStatus @default(RUNNING)
+  notified       Boolean     @default(false)
+  isDemo         Boolean     @default(false)
+  createdAt      DateTime    @default(now())
+  user           User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  task           Task?       @relation(fields: [taskId], references: [id], onDelete: SetNull)
+
+  @@index([userId, status])
+  @@index([userId, startedAt])
+  @@index([status, endsAt])
+  @@index([taskId])
 }

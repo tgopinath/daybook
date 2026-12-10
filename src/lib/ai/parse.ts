@@ -2,6 +2,7 @@
 // client (live "Basic parsing" preview) and the server. No server-only imports.
 import * as chrono from "chrono-node";
 import { dayKey, tzOffsetMinutes } from "../time";
+import { normalizeTamil, tamilCategory } from "./tamil";
 
 export type CaptureIntent = "task" | "reminder" | "event" | "habit" | "note";
 export type CapturePriority = "HIGH" | "MEDIUM" | "LOW";
@@ -26,6 +27,8 @@ export interface CaptureParse {
   source: "basic" | "ai";
   /** The phrases that were recognised, for highlighting in the preview. */
   matched: string[];
+  /** True when Tamil / Tanglish date or time words were understood. */
+  tamil?: boolean;
 }
 
 const NUMBER_WORDS: Record<string, number> = {
@@ -133,7 +136,20 @@ function cleanTitle(raw: string): string {
  * capture preview. `now` is the reference instant and `tz` the user's IANA zone.
  */
 export function parseCapture(text: string, now: Date, tz: string): CaptureParse {
-  const input = text.trim();
+  const original = text.trim();
+  // Tamil / Tanglish date and time words become English phrases chrono understands.
+  const ta = normalizeTamil(original, now, tz);
+  const p = parseNormalized(ta.text.trim(), now, tz);
+  if (!ta.tamil) return p;
+  // Highlight what the person typed ("naalai kaalai 9 mani"), not the English stand-in.
+  // chrono's own matches minus the English stand-ins ("tomorrow at 09:00" → "tomorrow" when only "at 09:00" was ours).
+  const rest = p.matched
+    .map((m) => ta.generated.reduce((acc, g) => acc.split(g).join(" "), m).replace(/\s+/g, " ").trim())
+    .filter(Boolean);
+  return { ...p, matched: [...ta.matched, ...rest], category: p.category ?? tamilCategory(original), tamil: true };
+}
+
+function parseNormalized(input: string, now: Date, tz: string): CaptureParse {
   const s: Strip = { text: ` ${input} `, matched: [] };
   let intent: CaptureIntent | null = null;
   let strongIntent = false;

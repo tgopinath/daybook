@@ -17,6 +17,8 @@ import { QuickCapture } from "@/components/capture/quick-capture";
 import { SearchPalette } from "@/components/search/search-palette";
 import { ReminderRunner } from "@/components/notifications/reminder-runner";
 import { TaskDialogHost, openTaskDialog } from "@/components/tasks/task-dialog";
+import { FocusHost } from "@/components/focus/focus-timer";
+import { LifeAdminHost } from "@/components/tasks/life-admin-gallery";
 import { EventDialogHost } from "@/components/calendar/event-dialog";
 import { NativeLooks } from "./native-looks";
 import { AppLockOverlay } from "@/components/security/app-lock-overlay";
@@ -186,6 +188,8 @@ export function AppShell({ children, demo = false }: { children: React.ReactNode
       <QuickCapture />
       <SearchPalette />
       <TaskDialogHost />
+      <FocusHost />
+      <LifeAdminHost />
       <EventDialogHost />
       <ReminderRunner />
       <ConfirmHost />

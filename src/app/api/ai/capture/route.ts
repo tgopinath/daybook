@@ -40,7 +40,8 @@ export const POST = route(async ({ req, user }) => {
     system: `You turn a quick note into a structured item for a personal productivity app. Now: ${nowLabel(now, tz)} (${tz}); today is ${dayKey(now, tz)}.
 Reply with JSON only, no prose:
 {"intent":"task|reminder|event|habit|note","title":"clean title without the date/time words","date":"yyyy-MM-dd or null","time":"HH:mm 24h or null","endTime":"HH:mm or null","priority":"HIGH|MEDIUM|LOW or null","recurrence":{"kind":"NONE|HOURLY|DAILY|WEEKLY|MONTHLY|YEARLY","intervalMinutes":number|null,"daysOfWeek":[0-6]|null},"category":"Work|Personal|Health|Finance|Shopping|Learning|null","confidence":"high|medium|low"}
-Guidance: meetings/appointments with a time → event; "remind me", or repeating every N hours → reminder (HOURLY with intervalMinutes); repeated self-improvement routines (read, exercise, meditate) → habit; otherwise task. urgent/asap/important → HIGH. Habits have no date.`,
+Guidance: meetings/appointments with a time → event; "remind me", or repeating every N hours → reminder (HOURLY with intervalMinutes); repeated self-improvement routines (read, exercise, meditate) → habit; otherwise task. urgent/asap/important → HIGH. Habits have no date.
+The note may be in Tamil script or Tanglish (romanised Tamil): naalai = tomorrow, inniki/indru = today, nethu = yesterday, kaalai = morning, madhiyam = noon, saayankaalam/maalai = evening, iravu/raathiri = night, N mani = N o'clock, aduththa vaaram = next week, ovvoru maasam = every month. Keep the title in the words the person used.`,
     messages: [{ role: "user", text }],
     maxTokens: 400,
     temperature: 0,
@@ -62,6 +63,7 @@ Guidance: meetings/appointments with a time → event; "remind me", or repeating
     confidence,
     source: "ai",
     matched: basic.matched,
+    tamil: basic.tamil,
   };
   return { parse };
 });

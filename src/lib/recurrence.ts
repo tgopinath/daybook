@@ -6,7 +6,20 @@ export interface RecurrenceSpec {
   recurrence: RecurrenceKind;
   intervalMinutes?: number | null; // HOURLY / CUSTOM
   daysOfWeek?: number[] | null; // WEEKLY / CUSTOM (0 = Sunday)
+  intervalMonths?: number | null; // MONTHLY: every N months (bi-monthly bills, half-yearly tax)
   endsAt?: Date | null;
+}
+
+/** Tasks keep "every N months" in Task.recurrenceRule; N, or 1 when absent / not a month rule. */
+export function monthsFromRule(rule: string | null | undefined): number {
+  const m = rule?.match(/^every\s+(\d{1,2})\s+months?$/i);
+  const n = m ? Number(m[1]) : 1;
+  return n >= 1 && n <= 24 ? n : 1;
+}
+
+/** The recurrenceRule text for "every N months" (null for plain monthly). */
+export function monthsRule(n: number): string | null {
+  return n > 1 ? `every ${n} months` : null;
 }
 
 /** First occurrence strictly after `after`, starting from anchor `from`. Null when finished. */
@@ -34,7 +47,7 @@ export function nextOccurrence(from: Date, spec: RecurrenceSpec, after: Date = n
         break;
       }
       case "MONTHLY":
-        n.setUTCMonth(n.getUTCMonth() + 1);
+        n.setUTCMonth(n.getUTCMonth() + Math.max(1, spec.intervalMonths || 1));
         break;
       case "YEARLY":
         n.setUTCFullYear(n.getUTCFullYear() + 1);
@@ -82,7 +95,7 @@ export function describeRecurrence(spec: RecurrenceSpec): string {
     case "WEEKLY":
       return spec.daysOfWeek?.length ? `Weekly on ${spec.daysOfWeek.map((d) => names[d]).join(", ")}` : "Weekly";
     case "MONTHLY":
-      return "Monthly";
+      return spec.intervalMonths && spec.intervalMonths > 1 ? `Every ${spec.intervalMonths} months` : "Monthly";
     case "YEARLY":
       return "Yearly";
     case "CUSTOM":

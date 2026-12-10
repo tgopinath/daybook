@@ -14,7 +14,7 @@ import { NOT_CONFIGURED_MESSAGE } from "@/lib/ai/types";
 import { useAIStatus } from "@/components/ai/use-ai";
 import { cn } from "@/lib/utils";
 
-const EXAMPLES = ["Call John tomorrow at 10 AM", "Complete portfolio by December 10", "Read 20 pages every day", "Pay electricity bill on Friday", "Buy groceries this evening"];
+const EXAMPLES = ["Call John tomorrow at 10 AM", "Complete portfolio by December 10", "Read 20 pages every day", "Pay electricity bill on Friday", "Buy groceries this evening", "naalai kaalai 9 mani EB bill kattu", "இன்று மாலை 6 மணிக்கு பால் வாங்கு"];
 
 const INTENTS: { value: CaptureIntent; label: string; icon: typeof CheckSquare }[] = [
   { value: "task", label: "Task", icon: CheckSquare },
@@ -214,7 +214,7 @@ function CaptureBody({ initial, onDone }: { initial: string; onDone: () => void 
                 </button>
               ))}
             </div>
-            <p className="mt-3 text-[12px] text-fg-3">Dates, times, priorities (“urgent”) and repeats (“every Monday”, “every 2 hours”) are detected as you type.</p>
+            <p className="mt-3 text-[12px] text-fg-3">Dates, times, priorities (“urgent”) and repeats (“every Monday”, “every 2 hours”) are detected as you type, in English, Tamil (“நாளை மாலை 6 மணிக்கு”) or Tanglish (“naalai kaalai 9 mani”).</p>
           </div>
         ) : (
           <Preview form={current} patch={patch} aiFor={aiFor === text} stale={stale && !touched} matched={current.matched} />
@@ -267,6 +267,11 @@ function Preview({ form, patch, aiFor, stale, matched }: { form: CaptureParse; p
             "Basic parsing"
           )}
         </span>
+        {form.tamil && form.source === "basic" && (
+          <span className="inline-flex h-5 items-center rounded-md bg-surface-2 px-1.5 text-[11px] font-medium text-fg-2" title="Tamil / Tanglish date and time words understood">
+            தமிழ்
+          </span>
+        )}
         {form.confidence !== "high" && <span className="text-[11.5px] text-fg-3">{form.confidence === "medium" ? "Check the details below" : "Couldn't find a clear title"}</span>}
         {matched.length > 0 && (
           <span className="flex flex-wrap gap-1">

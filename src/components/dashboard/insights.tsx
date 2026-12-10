@@ -11,6 +11,7 @@ import { RANGE_OPTIONS, type InsightsData, type RangeKey } from "./types";
 import { axisProps, ChartCard, ChartCardSkeleton, ChartTooltip, useChartColors, useStoredRange } from "./chart-kit";
 import { container, item } from "./motion";
 import { tickInterval } from "./productivity-charts";
+import { FocusWeekCard } from "@/components/focus/focus-week-chart";
 
 const RANGES = RANGE_OPTIONS.map((o) => o.value);
 const UNIT = { day: "day", week: "week", month: "month" } as const;
@@ -244,6 +245,10 @@ export function Insights() {
             </ChartCard>
           </motion.div>
         </div>
+
+        <motion.div variants={item} className="mt-5 min-w-0">
+          <FocusWeekCard />
+        </motion.div>
 
         <div className="mt-5 grid gap-5 lg:grid-cols-2">
           <motion.div variants={item} className="min-w-0">

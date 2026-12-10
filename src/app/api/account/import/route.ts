@@ -52,6 +52,10 @@ const schema = z.object({
       recurrenceRule: optStr(500),
       reminderAt: optDate,
       focusRank: z.number().int().nullable().optional(),
+      amount: z.number().int().min(0).max(2_147_483_647).nullable().optional(),
+      templateKey: optStr(40),
+      vaultItemId: optId,
+      focusMinutes: z.number().int().min(0).max(10_000_000).default(0),
       sortOrder: z.number().default(0),
       completedAt: optDate,
       archivedAt: optDate,
@@ -159,6 +163,7 @@ const schema = z.object({
   ),
   vault: arr(
     z.object({
+      id: optId,
       category: z.enum(VAULT_CATEGORIES).catch("Custom"),
       title: str(120),
       fields: z.array(z.object({ label: str(60), value: str(2000), sensitive: flag })).max(40).default([]),
@@ -391,13 +396,29 @@ export const POST = route(async ({ req, user }) => {
     for (const e of es) entries.push({ habitId: hid, date: e.date, count: e.count });
   }
 
+  // Vault ids are remapped so tasks keep their link to a policy / consumer number entry.
+  const vaultMap = new Map<string, string>();
+  const vault: Prisma.VaultItemCreateManyInput[] = vaultOk.map((v) => {
+    const vid = newId();
+    if (v.id) vaultMap.set(v.id, vid);
+    return {
+      id: vid,
+      userId,
+      category: v.category,
+      title: v.title,
+      fieldsEnc: encryptJSON(v.fields),
+      deletedAt: v.deletedAt ?? null,
+      isDemo: v.isDemo,
+    };
+  });
+
   for (const t of d.tasks) taskMap.set(t.id, newId());
   const tasks: Prisma.TaskCreateManyInput[] = [];
   const subtasks: Prisma.SubtaskCreateManyInput[] = [];
   const taskTags: Prisma.TaskTagCreateManyInput[] = [];
   for (const t of d.tasks) {
     const tid = taskMap.get(t.id)!;
-    const { id: _i, subtasks: st, tagIds, categoryId, projectId, goalId, milestoneId, eventId, createdAt, ...rest } = t;
+    const { id: _i, subtasks: st, tagIds, categoryId, projectId, goalId, milestoneId, eventId, vaultItemId, createdAt, ...rest } = t;
     tasks.push({
       ...rest,
       id: tid,
@@ -407,6 +428,7 @@ export const POST = route(async ({ req, user }) => {
       goalId: ref(goalMap, goalId),
       milestoneId: ref(msMap, milestoneId),
       eventId: ref(eventMap, eventId),
+      vaultItemId: ref(vaultMap, vaultItemId),
       ...(createdAt ? { createdAt } : {}),
     });
     for (const s of st) subtasks.push({ ...s, taskId: tid });
@@ -428,14 +450,6 @@ export const POST = route(async ({ req, user }) => {
     for (const tagId of new Set(tagIds.map((x) => tagMap.get(x)).filter((x): x is string => !!x))) noteTags.push({ noteId: nid, tagId });
   }
 
-  const vault: Prisma.VaultItemCreateManyInput[] = vaultOk.map((v) => ({
-    userId,
-    category: v.category,
-    title: v.title,
-    fieldsEnc: encryptJSON(v.fields),
-    deletedAt: v.deletedAt ?? null,
-    isDemo: v.isDemo,
-  }));
 
   // ---- Phase 1. Media files aren't in the export: links are kept only to files this account still owns.
   const wantedMedia = new Set<string>([
@@ -522,13 +536,13 @@ export const POST = route(async ({ req, user }) => {
       db.calendarEvent.createMany({ data: events }),
       db.habit.createMany({ data: habits }),
       db.habitEntry.createMany({ data: entries, skipDuplicates: true }),
+      db.vaultItem.createMany({ data: vault }), // before tasks: Task.vaultItemId references it
       db.task.createMany({ data: tasks }),
       db.subtask.createMany({ data: subtasks }),
       db.taskTag.createMany({ data: taskTags, skipDuplicates: true }),
       db.reminder.createMany({ data: reminders }),
       db.note.createMany({ data: notes }),
       db.noteTag.createMany({ data: noteTags, skipDuplicates: true }),
-      db.vaultItem.createMany({ data: vault }),
       db.journalEntry.createMany({ data: journal }),
       db.journalTag.createMany({ data: journalTags, skipDuplicates: true }),
       db.journalMedia.createMany({ data: journalMedia, skipDuplicates: true }),
