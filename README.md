@@ -126,7 +126,8 @@ prisma/
   schema.prisma          data model (users, tasks, subtasks, goals, milestones, reminders,
                          calendar events, habits + entries, notes + tags, categories, projects,
                          notifications, attachments, settings, vault, AI conversations/messages)
-  migrations/            SQL migrations
+  migrations/            SQL migrations (applied on deploy)
+  pending-migrations/    written but not applied yet (see its README)
   seed.ts                demo account
 src/
   middleware.ts          redirects signed-out visitors to /login
@@ -186,6 +187,42 @@ Tasks → **Bills & renewals** (or New → *Bill or renewal*, or `/tasks?templat
 
 Any open task's menu (and the task dialog) has **Start focus**: a Pomodoro session, 25 / 5 by default, adjustable from 5–120 minutes of focus and 1–30 of break. A `FocusSession` row stores the end time, not a ticking counter, so the floating timer survives reloads, background tabs and closed apps. When it reaches zero with the app open, the app finishes it, chimes and offers the break; otherwise the dispatcher finishes it and sends an in-app notification plus Web Push (never WhatsApp). Focused minutes are added to `Task.focusMinutes`; **Insights → Focus time** charts them per day for the last 7 days.
 
+### Voice capture
+
+Quick capture has a mic button (and **New → Speak it…**, or the *Speak a task* home-screen shortcut). It uses the browser's Web Speech API (`src/lib/speech.ts`): Chrome, Edge and Safari turn speech into text with their own speech service (in Chrome that's Google), and My Diary only gets the text. The transcript goes through the same parser as typing, including Tamil and Tanglish (switch the voice language with the **EN / த** button). With AI on, it's parsed by the model straight away; nothing is saved until you press Save or Enter. Firefox has no speech recognition, so the mic shows as unavailable there.
+
+### Calendar sync (ICS)
+
+Calendar → the ⇄ button opens **Sync with other calendars** (`src/components/calendar/sync-dialog.tsx`):
+
+- **Subscribe link**: a secret `https://…/api/ics/<token>.ics` feed of every event (repeating ones as `RRULE`s) for Google Calendar (*Other calendars → From URL*), Outlook (*Subscribe from web*) or Apple Calendar. No OAuth. It's read-only and those apps refresh it on their own schedule (often every few hours). You can make a new link (the old one stops working) or turn it off. Needs the `ShareLink` table (see *Pending migrations*).
+- **Download .ics**: `GET /api/calendar/export`.
+- **Import .ics**: `POST /api/calendar/import` with the file's text (2 MB, 1,000 events). Timezones in the file are respected; floating times use yours. Events already here with the same title, start and end are skipped. Repeats the app can't store (every 2 weeks, an end date, several weekdays) are imported once and counted in the toast.
+
+Building and parsing is in `src/lib/ics.ts` (tests in `ics.test.ts`). Two-way Google Calendar sync isn't built: the existing Google OAuth only keeps short-lived tokens for the Drive, Sheets and Photos pickers, and real sync would need the sensitive Calendar scope, Google's app verification, refresh tokens and a background job.
+
+### Shared lists (read-only links)
+
+Tasks → **Share** makes a read-only link to a snapshot of a list: a project, Today, Upcoming or all open tasks (`src/lib/list-snapshot.ts`, `/api/share-links`, public page `src/app/s/[token]/page.tsx`). The snapshot holds titles, due dates, priority and subtasks only (no descriptions, tags, notes or files), and the page is `noindex`. **Update copy** refreshes it under the same link; **Stop sharing** deletes it. Tokens are 256-bit random values: the database keeps a SHA-256 for lookups and an AES-GCM copy (with `VAULT_ENCRYPTION_KEY`) so you can copy the link again.
+
+This isn't live collaboration. Every query here is scoped to the signed-in user in app code, with no row-level security in Postgres, so letting other accounts edit a list would need a proper membership model first. Needs the `ShareLink` table.
+
+### Place reminders
+
+Reminders → **Places**: "remind me when I'm near…" with a place from *Where I am* or pasted coordinates / a Google or Apple Maps link, a radius (100 m–2 km), once or every arrival (`src/lib/places.ts`, `src/components/places/`). `PlaceWatcher` watches the position with the Geolocation API **only while My Diary is open**, and only once location is already allowed, so opening the app never prompts. On arrival it shows a toast and a system notification; it re-arms after you leave the area. Browsers don't let web apps use location in the background, and these are saved on the device (localStorage), not on the server, so the page says so plainly.
+
+### Today view and home-screen shortcuts
+
+`/today` is a compact page without the sidebar or tab bar, meant for pinning to a home screen or a small window: today's tasks (tick them off), today's events, and one-tap Capture, Speak and Focus. `public/manifest.webmanifest` adds app shortcuts (long-press the installed app icon on Android, right-click it on desktop): **Today**, **Quick capture**, **Speak a task** and **Start focus** (`/today?do=capture|voice|focus`, handled by `src/components/layout/launch-actions.tsx`). Real home-screen widgets and Wear OS need a native app, so they aren't included.
+
+### Pending migrations
+
+`scripts/vercel-build.mjs` applies `prisma/migrations` on every Vercel build, so new migrations that shouldn't go live yet wait in `prisma/pending-migrations/` (see its README). The schema already has the models; until a migration is moved across, the features that need it say "Not available yet" and everything else works.
+
+| Migration | Adds | Used by |
+| --- | --- | --- |
+| `20261215090000_share_links` | `ShareLink` | Calendar subscribe link, shared list links |
+
 ## Keyboard shortcuts
 
 | Keys | Action |
@@ -208,4 +245,7 @@ Any open task's menu (and the task dialog) has **Start focus**: a Pomodoro sessi
 
 - Email delivery of notifications. The setting is shown as unavailable instead of pretending to work.
 - Password reset by email (needs email delivery). Google sign-in is the recovery path for linked accounts.
-- Languages other than English.
+- Languages other than English (Quick capture also reads Tamil and Tanglish dates).
+- Two-way Google / Outlook calendar sync (the subscribe link is one-way).
+- Shared lists that others can edit, and teams.
+- Location reminders while the app is closed, home-screen widgets and Wear OS (these need a native app).

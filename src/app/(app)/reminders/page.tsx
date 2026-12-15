@@ -1,6 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
-import { AlarmClock, Archive, BellRing, ChevronDown, History, Plus, Repeat } from "lucide-react";
+import { AlarmClock, Archive, BellRing, ChevronDown, History, MapPin, Plus, Repeat } from "lucide-react";
 import { api, useApi } from "@/lib/client";
 import { useTz } from "@/lib/use-me";
 import { addDaysKey, dayKey } from "@/lib/time";
@@ -11,11 +11,12 @@ import { cn } from "@/lib/utils";
 import { useCreateParam } from "@/lib/use-create-param";
 import type { WireNotification } from "@/components/notifications/notification-center";
 import { PermissionBanner } from "./_components/permission-banner";
+import { PlaceReminders } from "@/components/places/place-reminders";
 import { ReminderDialog, refreshReminders } from "./_components/reminder-dialog";
 import { ReminderRow } from "./_components/reminder-row";
 import { KINDS, PRESETS, draftToPayload, emptyDraft, fmtWhen, kindMeta, type Draft, type Kind, type WireReminder } from "./_components/meta";
 
-type Tab = "active" | "archived" | "history";
+type Tab = "active" | "places" | "archived" | "history";
 
 function Section({ title, count, children, action, icon: Icon }: { title: string; count?: number; children: React.ReactNode; action?: React.ReactNode; icon?: typeof BellRing }) {
   return (
@@ -103,6 +104,7 @@ function History_({ tz }: { tz: string }) {
 export default function RemindersPage() {
   const tz = useTz();
   const [tab, setTab] = useState<Tab>("active");
+  useCreateParam("tab", (v) => ["active", "places", "archived", "history"].includes(v) && setTab(v as Tab));
   const [kind, setKind] = useState<Kind | "all">("all");
   const [dialog, setDialog] = useState<{ open: boolean; reminder: WireReminder | null; initial?: Partial<Draft> }>({ open: false, reminder: null });
   const [showCompleted, setShowCompleted] = useState(false);
@@ -184,6 +186,7 @@ export default function RemindersPage() {
             onChange={setTab}
             options={[
               { value: "active", label: "Reminders", icon: BellRing },
+              { value: "places", label: "Places", icon: MapPin },
               { value: "archived", label: "Archived", icon: Archive },
               { value: "history", label: "History", icon: History },
             ]}
@@ -194,6 +197,8 @@ export default function RemindersPage() {
       <PermissionBanner />
 
       {tab === "history" && <History_ tz={tz} />}
+
+      {tab === "places" && <PlaceReminders />}
 
       {tab === "archived" &&
         (archived.isLoading && !archived.data ? (

@@ -2,7 +2,7 @@
 import type { ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  AppWindow, Bell, ReceiptIndianRupee, BookOpen, Briefcase, CalendarDays, CheckSquare, Heart, History, Images, Mountain, Repeat, Smile, StickyNote, Target, Upload, Wallet, Zap,
+  AppWindow, Bell, ReceiptIndianRupee, BookOpen, Briefcase, CalendarDays, CheckSquare, Heart, History, Images, Mic, Mountain, Repeat, Smile, StickyNote, Target, Upload, Wallet, Zap,
   type LucideIcon,
 } from "lucide-react";
 import { Menu, type MenuItem } from "@/components/ui/menu";
@@ -10,7 +10,7 @@ import { openTaskDialog } from "@/components/tasks/task-dialog";
 import { openLifeAdmin } from "@/components/tasks/life-admin-gallery";
 import { openEventDialog } from "@/components/calendar/event-dialog";
 import { openTxDialog } from "@/components/finance/transaction-dialog";
-import { openQuickCapture } from "@/lib/ui-store";
+import { openQuickCapture, openVoiceCapture } from "@/lib/ui-store";
 import { dispatchCreate } from "@/lib/use-create-param";
 import { isLive } from "./nav";
 
@@ -89,6 +89,14 @@ export function CreateMenu({ trigger, align = "start", onNavigate }: { trigger: 
       shortcut: "⌘K",
       onSelect: () => {
         openQuickCapture();
+        onNavigate?.();
+      },
+    },
+    {
+      label: "Speak it…",
+      icon: Mic,
+      onSelect: () => {
+        openVoiceCapture();
         onNavigate?.();
       },
     },

@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import * as D from "@radix-ui/react-dialog";
-import { Bell, CalendarDays, CheckSquare, CornerDownLeft, FileText, Repeat, Sparkles, Wand2, Zap } from "lucide-react";
+import { Bell, CalendarDays, CheckSquare, CornerDownLeft, FileText, Mic, Repeat, Sparkles, Square, Wand2, Zap } from "lucide-react";
 import { ui } from "@/lib/ui-store";
 import { api, refresh, SUMMARY_KEYS } from "@/lib/client";
 import { useTz } from "@/lib/use-me";
@@ -13,6 +13,7 @@ import { describeCaptureRecurrence, isUnambiguous, parseCapture, type CaptureInt
 import { NOT_CONFIGURED_MESSAGE } from "@/lib/ai/types";
 import { useAIStatus } from "@/components/ai/use-ai";
 import { cn } from "@/lib/utils";
+import { VOICE_LANGS, speechSupported, storeVoiceLang, storedVoiceLang, useSpeech, type VoiceLang } from "@/lib/speech";
 
 const EXAMPLES = ["Call John tomorrow at 10 AM", "Complete portfolio by December 10", "Read 20 pages every day", "Pay electricity bill on Friday", "Buy groceries this evening", "naalai kaalai 9 mani EB bill kattu", "இன்று மாலை 6 மணிக்கு பால் வாங்கு"];
 
@@ -27,8 +28,8 @@ const INTENTS: { value: CaptureIntent; label: string; icon: typeof CheckSquare }
 type SaveResult = { kind: CaptureIntent; id: string; title: string; href: string };
 
 export function QuickCapture() {
-  const { quickCaptureOpen, quickCaptureText } = ui.use();
-  const close = () => ui.set({ quickCaptureOpen: false, quickCaptureText: "" });
+  const { quickCaptureOpen, quickCaptureText, quickCaptureVoice } = ui.use();
+  const close = () => ui.set({ quickCaptureOpen: false, quickCaptureText: "", quickCaptureVoice: false });
   return (
     <D.Root open={quickCaptureOpen} onOpenChange={(o) => !o && close()}>
       <D.Portal>
@@ -38,14 +39,14 @@ export function QuickCapture() {
           className="fixed inset-x-0 top-0 z-50 mx-auto flex max-h-[100dvh] w-full flex-col overflow-hidden border border-line bg-surface shadow-modal outline-none sm:top-[12vh] sm:max-h-[76vh] sm:max-w-[620px] sm:rounded-2xl data-[state=open]:animate-[dialogIn_.18s_cubic-bezier(.2,.8,.2,1)]"
         >
           <D.Title className="sr-only">Quick capture</D.Title>
-          {quickCaptureOpen && <CaptureBody initial={quickCaptureText} onDone={close} />}
+          {quickCaptureOpen && <CaptureBody initial={quickCaptureText} voice={quickCaptureVoice} onDone={close} />}
         </D.Content>
       </D.Portal>
     </D.Root>
   );
 }
 
-function CaptureBody({ initial, onDone }: { initial: string; onDone: () => void }) {
+function CaptureBody({ initial, voice, onDone }: { initial: string; voice: boolean; onDone: () => void }) {
   const tz = useTz();
   const { configured } = useAIStatus();
   const [text, setText] = useState(initial);
@@ -58,6 +59,31 @@ function CaptureBody({ initial, onDone }: { initial: string; onDone: () => void 
   const [saving, setSaving] = useState(false);
   const [exampleIdx, setExampleIdx] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  // Voice: the transcript fills the box; with AI on, it's parsed straight away. Nothing saves without a tap or Enter.
+  const [voiceLang, setVoiceLang] = useState<VoiceLang>("en");
+  const [canSpeak, setCanSpeak] = useState(false);
+  const speech = useSpeech((heard) => {
+    setText(heard);
+    setDebounced(heard);
+    setTouched(false);
+    setAiFor(null);
+    if (configured) void improveWithAI(heard);
+    inputRef.current?.focus();
+  });
+  useEffect(() => {
+    setCanSpeak(speechSupported());
+    const l = storedVoiceLang();
+    setVoiceLang(l);
+    if (voice && speechSupported()) speech.start(l);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const toggleVoice = () => (speech.listening ? speech.stop() : speech.start(voiceLang));
+  const cycleLang = () => {
+    const next: VoiceLang = voiceLang === "en" ? "ta-IN" : "en";
+    setVoiceLang(next);
+    storeVoiceLang(next);
+    if (speech.listening) speech.start(next);
+  };
 
   useEffect(() => {
     const h = setTimeout(() => setDebounced(text), 400);
@@ -87,15 +113,15 @@ function CaptureBody({ initial, onDone }: { initial: string; onDone: () => void 
     setForm((f) => (f ? { ...f, ...p } : f));
   };
 
-  const improveWithAI = async (): Promise<CaptureParse | null> => {
-    if (!configured || !text.trim()) return null;
+  const improveWithAI = async (input = text): Promise<CaptureParse | null> => {
+    if (!configured || !input.trim()) return null;
     setAiLoading(true);
     setAiError(null);
     try {
-      const res = await api.post<{ parse: CaptureParse; notice?: string }>("/api/ai/capture", { text, useAI: true });
+      const res = await api.post<{ parse: CaptureParse; notice?: string }>("/api/ai/capture", { text: input, useAI: true });
       setForm(res.parse);
-      setDebounced(text);
-      setAiFor(text);
+      setDebounced(input);
+      setAiFor(input);
       setTouched(false);
       if (res.notice) setAiError(res.notice);
       return res.parse;
@@ -180,19 +206,52 @@ function CaptureBody({ initial, onDone }: { initial: string; onDone: () => void 
         <input
           ref={inputRef}
           autoFocus
-          value={text}
+          value={speech.listening && speech.interim ? speech.interim : text}
           onChange={(e) => {
             setText(e.target.value);
             setTouched(false);
             setAiFor(null);
           }}
           onKeyDown={onKey}
-          placeholder={`Try “${EXAMPLES[exampleIdx]}”`}
+          placeholder={speech.listening ? "Listening…" : `Try “${EXAMPLES[exampleIdx]}”`}
           aria-label="Capture a task, reminder, event, habit or note"
           className="h-9 min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-fg-3"
         />
-        <Kbd>esc</Kbd>
+        {canSpeak && (
+          <button
+            type="button"
+            onClick={cycleLang}
+            title={`Voice language: ${VOICE_LANGS.find((l) => l.value === voiceLang)?.label}. Tap to switch.`}
+            aria-label={`Voice language ${VOICE_LANGS.find((l) => l.value === voiceLang)?.label}, switch language`}
+            className="h-7 min-w-7 shrink-0 rounded-md px-1 text-[12px] font-semibold text-fg-3 hover:bg-surface-2 hover:text-fg"
+          >
+            {VOICE_LANGS.find((l) => l.value === voiceLang)?.short}
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={toggleVoice}
+          disabled={!canSpeak}
+          title={canSpeak ? (speech.listening ? "Stop listening" : "Speak instead of typing") : "Voice input isn't supported in this browser"}
+          aria-label={speech.listening ? "Stop listening" : "Speak instead of typing"}
+          aria-pressed={speech.listening}
+          className={cn(
+            "relative grid h-9 w-9 shrink-0 place-items-center rounded-full transition-colors disabled:opacity-40",
+            speech.listening ? "bg-danger text-white" : "text-fg-2 hover:bg-surface-2 hover:text-fg",
+          )}
+        >
+          {speech.listening && <span className="absolute inset-0 animate-ping rounded-full bg-danger/40" aria-hidden />}
+          {speech.listening ? <Square className="relative h-3.5 w-3.5 fill-current" /> : <Mic className="h-4.5 w-4.5" />}
+        </button>
+        <span className="hidden sm:inline-flex">
+          <Kbd>esc</Kbd>
+        </span>
       </div>
+      {(speech.listening || speech.error) && (
+        <p role={speech.error ? "alert" : "status"} className={cn("border-b border-line px-4 py-1.5 text-[12px]", speech.error ? "text-danger" : "text-fg-3")}>
+          {speech.error ?? "Listening… say something like “Pay rent on the 5th”. Your browser's speech service turns it into text."}
+        </p>
+      )}
 
       <div className="min-h-0 flex-1 overflow-y-auto scroll-thin">
         {!current ? (

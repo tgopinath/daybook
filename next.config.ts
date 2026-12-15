@@ -5,7 +5,7 @@ const securityHeaders = [
   // Only the app itself and Gopinath's portfolio (which shows it in a phone frame) may embed it.
   { key: "Content-Security-Policy", value: "frame-ancestors 'self' https://tgopinath.github.io" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+  { key: "Permissions-Policy", value: "camera=(), microphone=(self), geolocation=(self)" },
 ];
 
 const nextConfig: NextConfig = {

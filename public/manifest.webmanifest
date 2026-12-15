@@ -24,5 +24,60 @@
       "type": "image/png",
       "purpose": "any maskable"
     }
+  ],
+  "description": "Tasks, goals, reminders, calendar, habits and notes in one place.",
+  "shortcuts": [
+    {
+      "name": "Today",
+      "short_name": "Today",
+      "description": "Today's tasks and events",
+      "url": "/today",
+      "icons": [
+        {
+          "src": "/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Quick capture",
+      "short_name": "Capture",
+      "description": "Add a task, reminder, event or note",
+      "url": "/today?do=capture",
+      "icons": [
+        {
+          "src": "/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Speak a task",
+      "short_name": "Speak",
+      "description": "Add something by voice",
+      "url": "/today?do=voice",
+      "icons": [
+        {
+          "src": "/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Start focus",
+      "short_name": "Focus",
+      "description": "Start a Pomodoro focus session",
+      "url": "/today?do=focus",
+      "icons": [
+        {
+          "src": "/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
   ]
 }

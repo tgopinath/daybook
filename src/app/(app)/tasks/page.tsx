@@ -1,7 +1,8 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
-import { CalendarDays, CheckCircle2, Columns3, Flag, Inbox, List, ListTodo, Plus, SearchX, Sun, AlarmClock, CalendarClock, Target, ReceiptIndianRupee } from "lucide-react";
+import { CalendarDays, CheckCircle2, Columns3, Flag, Inbox, List, ListTodo, Plus, SearchX, Sun, AlarmClock, CalendarClock, Target, ReceiptIndianRupee, Share2 } from "lucide-react";
 import { openLifeAdmin } from "@/components/tasks/life-admin-gallery";
+import { ShareListDialog } from "@/components/tasks/share-list-dialog";
 import { useCreateParam } from "@/lib/use-create-param";
 import { Button } from "@/components/ui/button";
 import { Card, EmptyState, PageHeader, Segmented, SkeletonList } from "@/components/ui/misc";
@@ -66,6 +67,7 @@ export default function TasksPage() {
   const [q, setQ] = useState("");
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [shareOpen, setShareOpen] = useState(false);
   const anchor = useRef<string | null>(null);
   // /tasks?templates=1 (or =eb-bill) opens the bills & renewals gallery.
   useCreateParam("templates", (v) => openLifeAdmin(v === "1" ? undefined : v));
@@ -247,6 +249,9 @@ export default function TasksPage() {
               <ReceiptIndianRupee className="h-4 w-4" /> <span className="hidden sm:inline">Bills &amp; renewals</span>
               <span className="sm:hidden">Templates</span>
             </Button>
+            <Button variant="outline" onClick={() => setShareOpen(true)} aria-label="Share a list">
+              <Share2 className="h-4 w-4" /> <span className="hidden sm:inline">Share</span>
+            </Button>
             <Button onClick={() => openTaskDialog(newTaskInit())}>
               <Plus className="h-4 w-4" /> New task
             </Button>
@@ -281,6 +286,11 @@ export default function TasksPage() {
       {body()}
 
       <BulkBar ids={[...selected]} onClear={() => setSelected(new Set())} />
+      <ShareListDialog
+        open={shareOpen}
+        onOpenChange={setShareOpen}
+        defaultScope={filters.projectId && filters.projectId !== "none" ? `project:${filters.projectId}` : list === "today" || list === "upcoming" ? `view:${list}` : "view:all"}
+      />
     </div>
   );
 }

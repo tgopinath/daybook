@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import * as Popover from "@radix-ui/react-popover";
 import { motion } from "framer-motion";
-import { AlertCircle, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Columns3, LayoutGrid, List, Plus, Square } from "lucide-react";
+import { AlertCircle, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Columns3, LayoutGrid, List, Plus, Square, ArrowLeftRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Segmented, Skeleton } from "@/components/ui/misc";
 import { useApi } from "@/lib/client";
@@ -17,6 +17,7 @@ import { MiniMonth } from "./mini-month";
 import { MonthView } from "./month-view";
 import { LayerToggles, SidePanel } from "./side-panel";
 import { TimeGrid } from "./time-grid";
+import { CalendarSyncDialog } from "./sync-dialog";
 import type { CalItem, CalView, CalendarFeed, Layers } from "./types";
 import { buildItems, isoRange, stepAnchor, viewDays, viewTitle } from "./utils";
 
@@ -57,6 +58,7 @@ export function CalendarApp() {
   const [agendaDays, setAgendaDays] = useState(30);
   const [dir, setDir] = useState(0);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [syncOpen, setSyncOpen] = useState(false);
   const tzRef = useRef(tz);
 
   // Restore view + layers (mobile defaults to Agenda).
@@ -239,6 +241,9 @@ export function CalendarApp() {
               <Button variant="ghost" size="icon-sm" aria-label="Next" title="Next (→)" onClick={() => go(1)}>
                 <ChevronRight className="h-4 w-4" />
               </Button>
+              <Button variant="ghost" size="icon-sm" aria-label="Sync with Google or Outlook" title="Sync with Google or Outlook" onClick={() => setSyncOpen(true)}>
+                <ArrowLeftRight className="h-4 w-4" />
+              </Button>
             </div>
             <Segmented value={view} onChange={setView} options={VIEWS.map(({ value, label }) => ({ value, label }))} size="sm" className="ml-auto md:ml-0" />
             <Button size="sm" onClick={() => openEventDialog()} className="hidden md:inline-flex lg:hidden">
@@ -277,6 +282,7 @@ export function CalendarApp() {
         )}
       </div>
 
+      <CalendarSyncDialog open={syncOpen} onOpenChange={setSyncOpen} />
     </div>
   );
 }

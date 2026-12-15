@@ -23,6 +23,8 @@ import { EventDialogHost } from "@/components/calendar/event-dialog";
 import { NativeLooks } from "./native-looks";
 import { AppLockOverlay } from "@/components/security/app-lock-overlay";
 import { MySpaceBackLink } from "@/components/my-space/back-link";
+import { PlaceWatcher } from "@/components/places/place-watcher";
+import { LaunchActions } from "./launch-actions";
 
 function isTyping(e: KeyboardEvent) {
   const el = e.target as HTMLElement | null;
@@ -141,6 +143,36 @@ export function AppShell({ children, demo = false }: { children: React.ReactNode
     return () => void unsubscribe();
   }, []);
 
+  const hosts = (
+    <>
+      <QuickCapture />
+      <TaskDialogHost />
+      <FocusHost />
+      <EventDialogHost />
+      <ReminderRunner />
+      <PlaceWatcher />
+      <LaunchActions />
+      <ConfirmHost />
+      <Toaster />
+      <AppLockOverlay />
+    </>
+  );
+
+  // /today is a compact view meant for pinning to a home screen or a small window: no sidebar or tab bar.
+  if (pathname === "/today")
+    return (
+      <SWRConfig value={{ errorRetryCount: 2 }}>
+        <NativeLooks />
+        <div className="app-root relative flex h-dvh flex-col overflow-hidden">
+          {demo && <DemoBanner />}
+          <main id="main" className="relative min-h-0 flex-1 overflow-y-auto scroll-thin">
+            <div className="mx-auto w-full max-w-[520px] px-4 pt-[max(16px,env(safe-area-inset-top))] pb-[max(24px,env(safe-area-inset-bottom))]">{children}</div>
+          </main>
+        </div>
+        {hosts}
+      </SWRConfig>
+    );
+
   return (
     <SWRConfig value={{ errorRetryCount: 2 }}>
       <NativeLooks />
@@ -185,16 +217,9 @@ export function AppShell({ children, demo = false }: { children: React.ReactNode
       </div>
       <MobileBottomNav />
       <MobileDrawer />
-      <QuickCapture />
       <SearchPalette />
-      <TaskDialogHost />
-      <FocusHost />
       <LifeAdminHost />
-      <EventDialogHost />
-      <ReminderRunner />
-      <ConfirmHost />
-      <Toaster />
-      <AppLockOverlay />
+      {hosts}
     </SWRConfig>
   );
 }

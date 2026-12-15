@@ -113,6 +113,7 @@ model User {
   backupCodes       BackupCode[]
   appLinks          AppLink[]
   focusSessions     FocusSession[]
+  shareLinks        ShareLink[]
 }
 
 model Session {
@@ -991,4 +992,27 @@ model FocusSession {
   @@index([userId, startedAt])
   @@index([status, endsAt])
   @@index([taskId])
+}
+
+// Secret links that work without signing in (see prisma/pending-migrations/README.md).
+// kind "ics": the person's calendar feed (subscribe from Google / Outlook / Apple).
+// kind "list": a read-only snapshot of a task list, taken when the link is made or updated.
+// Only a SHA-256 of the token is used for lookups; the token itself is kept AES-GCM
+// encrypted so the owner can copy the link again.
+model ShareLink {
+  id         String    @id @default(cuid())
+  userId     String
+  kind       String    // ics | list
+  scope      String?   // list: "project:<id>" | "view:today" | "view:upcoming" | "view:all"
+  title      String?
+  tokenHash  String    @unique
+  tokenEnc   String
+  snapshot   Json?
+  snapshotAt DateTime?
+  lastUsedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, kind])
 }

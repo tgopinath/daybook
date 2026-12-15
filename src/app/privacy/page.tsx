@@ -2,7 +2,7 @@ import Link from "next/link";
 
 export const metadata = { title: "Privacy policy" };
 
-const UPDATED = "24 November 2026";
+const UPDATED = "15 December 2026";
 
 export default function PrivacyPage() {
   return (
@@ -36,13 +36,26 @@ export default function PrivacyPage() {
 
         <Section title="How it's protected">
           Data is sent over HTTPS. Fields in Personal Information are encrypted at rest with AES-256-GCM. Only you can see your data, and every request is
-          checked against your signed-in account.
+          checked against your signed-in account, unless you share a link yourself.
+        </Section>
+
+        <Section title="Links you share">
+          A calendar subscribe link shows your events to any app or person that has it. A shared list link shows a read-only copy of that list&apos;s task titles,
+          due dates, priority and subtasks. Both use long random links that aren&apos;t listed anywhere. You can turn them off at any time, and they stop working
+          straight away.
+        </Section>
+
+        <Section title="Location and voice">
+          Place reminders use your location only while My Diary is open, on your device. Your location isn&apos;t sent to My Diary&apos;s servers, and place
+          reminders are saved on that device only. Voice capture uses your browser&apos;s speech service to turn speech into text (in Chrome that&apos;s Google);
+          My Diary only receives the text.
         </Section>
 
         <Section title="Services that process data">
           <ul className="list-disc space-y-1.5 pl-5">
             <li>Vercel hosts the app, and Neon hosts the database (both in the United States).</li>
             <li>Google handles Google sign-in when you use it.</li>
+            <li>Your browser&apos;s speech service turns speech into text if you use voice capture.</li>
             <li>Your browser&apos;s push service (for example Google, Mozilla or Apple) delivers reminder notifications if you turn them on.</li>
             <li>If the AI assistant is enabled, the messages you send it and a summary of your tasks and schedule go to the configured AI provider to answer you.</li>
           </ul>
