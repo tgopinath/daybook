@@ -57,7 +57,16 @@ export function useApi<T>(url: string | null, config?: SWRConfiguration<T>) {
  */
 export function refresh(...prefixes: string[]) {
   const all = prefixes.length === 0;
+  if (all || prefixes.some((p) => p.startsWith("/api/tasks") || p.startsWith("/api/events") || p.startsWith("/api/dashboard"))) refreshWidgets();
   return globalMutate((key) => typeof key === "string" && (all || prefixes.some((p) => key.startsWith(p))));
+}
+
+let widgetTimer: ReturnType<typeof setTimeout> | null = null;
+/** Asks the service worker to redraw the home-screen widget (debounced; no-op where widgets aren't supported). */
+function refreshWidgets() {
+  if (typeof navigator === "undefined" || !navigator.serviceWorker?.controller) return;
+  if (widgetTimer) clearTimeout(widgetTimer);
+  widgetTimer = setTimeout(() => navigator.serviceWorker.controller?.postMessage({ type: "daybook:widgets" }), 1500);
 }
 
 /** Everything that summarises across modules. Refresh after any data change. */

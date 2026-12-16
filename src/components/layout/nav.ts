@@ -1,7 +1,7 @@
 import {
   LayoutGrid, CheckSquare, Target, CalendarDays, Bell, Repeat, StickyNote, Shield,
   Briefcase, AppWindow, CalendarClock, Zap, BarChart3, Archive, Trash2, Settings, BookOpen, Heart, Smile,
-  Images, Mountain, History, Camera, ClipboardCheck, Wallet, Cloud, ShieldCheck, type LucideIcon,
+  Images, Mountain, History, Camera, ClipboardCheck, Wallet, Cloud, ShieldCheck, Users, type LucideIcon,
 } from "lucide-react";
 
 export type NavItem = {
@@ -45,6 +45,7 @@ const ALL_NAV: NavGroup[] = [
     items: [
       // The home page (Overview was merged into it; /overview redirects here).
       { label: "My space", href: "/my-space", icon: LayoutGrid, match: ["/overview", ...MY_SPACE_PAGES.map((i) => i.href!)] },
+      { label: "Shared", href: "/shared", icon: Users, match: ["/invite"] },
     ],
   },
   { section: "My space", hidden: true, items: MY_SPACE_PAGES },

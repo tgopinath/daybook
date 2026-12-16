@@ -75,7 +75,8 @@ The sign-in screen has a secondary **Explore the demo** link. The demo never sta
 | `AI_MODEL` | no | Model override (defaults: `claude-sonnet-5` / `gpt-4.1`) |
 | `STORAGE_DIR` | no | Private folder for task attachments (default `./storage`) |
 | `CRON_SECRET` | no | Bearer token for calling `/api/cron/dispatch` from an external scheduler |
-| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | for Google sign-in | OAuth 2.0 web client. Without them the "Continue with Google" button shows as unavailable |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | for Google sign-in | OAuth 2.0 web client. Without them the "Continue with Google" button shows as unavailable. Also used for Google Calendar two-way sync (enable the Calendar API) |
+| `MICROSOFT_CLIENT_ID` / `MICROSOFT_CLIENT_SECRET` / `MICROSOFT_TENANT` | for Outlook sync | Microsoft Entra app for Outlook two-way calendar sync. Tenant defaults to `common` |
 | `WHATSAPP_TOKEN` / `WHATSAPP_PHONE_NUMBER_ID` | for WhatsApp reminders | Meta WhatsApp Cloud API credentials. Without them WhatsApp shows as unavailable in Settings |
 | `WHATSAPP_REMINDER_TEMPLATE` / `WHATSAPP_VERIFY_TEMPLATE` / `WHATSAPP_TEMPLATE_LANG` | no | Approved template names (defaults `mydiary_reminder`, `mydiary_verify`, `en`) |
 | `APP_URL` | recommended in production | Public base URL (no trailing slash); the Google redirect URI is `APP_URL/api/auth/google/callback` |
@@ -199,25 +200,48 @@ Calendar → the ⇄ button opens **Sync with other calendars** (`src/components
 - **Download .ics**: `GET /api/calendar/export`.
 - **Import .ics**: `POST /api/calendar/import` with the file's text (2 MB, 1,000 events). Timezones in the file are respected; floating times use yours. Events already here with the same title, start and end are skipped. Repeats the app can't store (every 2 weeks, an end date, several weekdays) are imported once and counted in the toast.
 
-Building and parsing is in `src/lib/ics.ts` (tests in `ics.test.ts`). Two-way Google Calendar sync isn't built: the existing Google OAuth only keeps short-lived tokens for the Drive, Sheets and Photos pickers, and real sync would need the sensitive Calendar scope, Google's app verification, refresh tokens and a background job.
+Building and parsing is in `src/lib/ics.ts` (tests in `ics.test.ts`).
+
+### Two-way calendar sync (Google Calendar, Outlook)
+
+The same dialog has **Two-way sync**: connect Google Calendar or Outlook (Microsoft 365 / Outlook.com) with OAuth and changes go both ways (`src/lib/calendar-sync/`, `/api/calendar/connections/*`).
+
+- OAuth: authorization code + PKCE, `access_type=offline` (Google) / `offline_access` (Microsoft). The refresh token and access token are stored AES-GCM encrypted in `CalendarConnection` (needs `VAULT_ENCRYPTION_KEY`).
+- Each run pulls remote changes since the last sync token (Google `nextSyncToken`, Graph `calendarView/delta` link; an expired token restarts a full sync), then pushes local creates, edits and deletes. `CalendarEventLink` maps a local event to the remote id with the remote etag/changeKey and the local `updatedAt` at the last sync, so only real changes move and our own writes don't bounce back. If both sides changed an event, the newest edit wins.
+- Covers the main calendar from 30 days ago onwards (Outlook: up to ~13 months ahead). Daily/weekly/monthly/yearly repeats sync as a series; changes to a single occurrence don't. Outlook occurrences of series created there come in as single events.
+- Runs when the Calendar page opens (if older than 2 minutes), on **Sync now**, and from the dispatcher every 10 minutes per connection (`syncDueConnections`, so on serverless it rides on the `/api/cron/dispatch` schedule).
+- Server setup — Google: the existing `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`, plus enable the **Google Calendar API** and add the `…/auth/calendar.events` scope to the consent screen (a sensitive scope: Google's verification is needed before people outside your test users can connect). Microsoft: register an app in Microsoft Entra ID (Web platform, delegated `Calendars.ReadWrite`, `User.Read`, `offline_access`) and set `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` and optionally `MICROSOFT_TENANT` (default `common`). Redirect URI for both: `<APP_URL>/api/calendar/connections/callback`. Unconfigured providers show "Not set up on this server yet" with what's missing.
+- Tests: `src/lib/calendar-sync/sync.test.ts` (mapping, OAuth URLs, token refresh, paging, and the engine against a fake remote on an in-memory Postgres). Needs the pending migration `20261216090000_teams_calendar_sync`.
 
 ### Shared lists (read-only links)
 
 Tasks → **Share** makes a read-only link to a snapshot of a list: a project, Today, Upcoming or all open tasks (`src/lib/list-snapshot.ts`, `/api/share-links`, public page `src/app/s/[token]/page.tsx`). The snapshot holds titles, due dates, priority and subtasks only (no descriptions, tags, notes or files), and the page is `noindex`. **Update copy** refreshes it under the same link; **Stop sharing** deletes it. Tokens are 256-bit random values: the database keeps a SHA-256 for lookups and an AES-GCM copy (with `VAULT_ENCRYPTION_KEY`) so you can copy the link again.
 
-This isn't live collaboration. Every query here is scoped to the signed-in user in app code, with no row-level security in Postgres, so letting other accounts edit a list would need a proper membership model first. Needs the `ShareLink` table.
+These links are read-only snapshots. For lists other people edit with you, see *Shared lists and teams*. Needs the `ShareLink` table.
+
+### Shared lists and teams
+
+**Shared** (sidebar, `/shared`) turns one of your projects into a list other accounts can edit (`src/lib/collab.ts`, `/api/shared-lists`, `/api/teams`, `/api/invites`).
+
+- **Invite** makes a join link (can edit / can view, one person or up to 25, expires in 14 days), emailed too when `RESEND_API_KEY` is set. The person opens `/invite/<token>`, signs in (or signs up) and joins. Owners change roles, remove people and cancel invites; members can leave.
+- **Teams** group people (a household, a crew). Share a list with a team and everyone in it can open it with their team role.
+- In a list (`/shared/<id>`) people add tasks, set due dates, assign them to anyone in the list, tick them off ("done by …") and delete them (they go to the owner's Recently Deleted). The page refreshes every 10 seconds; assigning someone sends them a notification.
+- Tasks stay owned by the list owner (they keep showing in the owner's own Tasks views). Every request checks access in `requireList` / `requireTeam`; lists you can't open answer 404.
+- Only new tables (`Team`, `TeamMember`, `SharedList`, `SharedListMember`, `ShareInvite`, `TaskAssignment`), from the pending migration `20261216090000_teams_calendar_sync`; until it's applied the page says so. Not available in the demo. Tests: `src/lib/collab.test.ts`.
 
 ### Place reminders
 
-Reminders → **Places**: "remind me when I'm near…" with a place from *Where I am* or pasted coordinates / a Google or Apple Maps link, a radius (100 m–2 km), once or every arrival (`src/lib/places.ts`, `src/components/places/`). `PlaceWatcher` watches the position with the Geolocation API **only while My Diary is open**, and only once location is already allowed, so opening the app never prompts. On arrival it shows a toast and a system notification; it re-arms after you leave the area. Browsers don't let web apps use location in the background, and these are saved on the device (localStorage), not on the server, so the page says so plainly.
+Reminders → **Places**: "remind me when I'm near…" with a place from *Where I am* or pasted coordinates / a Google or Apple Maps link, a radius (100 m–2 km), once or every arrival (`src/lib/places.ts`, `src/components/places/`). `PlaceWatcher` watches the position with the Geolocation API **only while My Diary is open**, and only once location is already allowed, so opening the app never prompts. On arrival it shows a toast and a system notification; it re-arms after you leave the area. It also checks once the moment you come back to the app (unlocking the phone, switching back to it), since phones pause watching while a web app is hidden; desktop browsers keep watching in a background tab. True background geofencing isn't possible for a web app or PWA: there's no geofencing API, service workers can't read the location, and mobile browsers stop location updates when the app is hidden. These are saved on the device (localStorage), not on the server, so the page says so plainly.
 
 ### Today view and home-screen shortcuts
 
-`/today` is a compact page without the sidebar or tab bar, meant for pinning to a home screen or a small window: today's tasks (tick them off), today's events, and one-tap Capture, Speak and Focus. `public/manifest.webmanifest` adds app shortcuts (long-press the installed app icon on Android, right-click it on desktop): **Today**, **Quick capture**, **Speak a task** and **Start focus** (`/today?do=capture|voice|focus`, handled by `src/components/layout/launch-actions.tsx`). Real home-screen widgets and Wear OS need a native app, so they aren't included.
+`/today` is a compact page without the sidebar or tab bar, meant for pinning to a home screen or a small window: today's tasks (tick them off), today's events, and one-tap Capture, Speak and Focus. `public/manifest.webmanifest` adds app shortcuts (long-press the installed app icon on Android, right-click it on desktop): **Today**, **Quick capture**, **Speak a task** and **Start focus** (`/today?do=capture|voice|focus`, handled by `src/components/layout/launch-actions.tsx`). 
+
+**Widget (Windows 11):** the manifest declares a **Today** widget (`widgets` entry, Adaptive Card template `public/widgets/today-template.json`, data from `GET /api/widgets/today`). With the app installed from Edge on Windows 11, it can be added to the Widgets board; the service worker (`public/sw.js`) renders it on install/resume, on **Refresh**, by periodic background sync, and after you change tasks or events. **Open Today** opens `/today`. Android and iOS don't offer home-screen widgets to web apps, and a Wear OS app needs a native build; on a watch paired with an Android phone, My Diary's push notifications (reminders, due tasks) show up like any phone notification.
 
 ### Pending migrations
 
-`scripts/vercel-build.mjs` applies `prisma/migrations` on every Vercel build, so new migrations that shouldn't go live yet wait in `prisma/pending-migrations/` (see its README). None are waiting right now; `20261215090000_share_links` (the `ShareLink` table for the calendar subscribe link and shared list links) was applied on 16 Dec 2026.
+`scripts/vercel-build.mjs` applies `prisma/migrations` on every Vercel build, so new migrations that shouldn't go live yet wait in `prisma/pending-migrations/` (see its README). Waiting now: `20261216090000_teams_calendar_sync` (new tables only, for shared lists, teams and two-way calendar sync). `20261215090000_share_links` (the `ShareLink` table) was applied on 16 Dec 2026.
 
 ## Keyboard shortcuts
 
@@ -242,6 +266,5 @@ Reminders → **Places**: "remind me when I'm near…" with a place from *Where 
 - Email delivery of notifications. The setting is shown as unavailable instead of pretending to work.
 - Password reset by email (needs email delivery). Google sign-in is the recovery path for linked accounts.
 - Languages other than English (Quick capture also reads Tamil and Tanglish dates).
-- Two-way Google / Outlook calendar sync (the subscribe link is one-way).
-- Shared lists that others can edit, and teams.
-- Location reminders while the app is closed, home-screen widgets and Wear OS (these need a native app).
+- Location reminders while the app is closed (no web platform API for background geofencing).
+- Android/iOS home-screen widgets and a Wear OS app (these need a native app; Windows 11 gets a widget).

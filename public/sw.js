@@ -1,4 +1,4 @@
-/* My Diary service worker: Web Push notifications only (no offline caching). */
+/* My Diary service worker: Web Push notifications and the Today widget (no offline caching). */
 
 self.addEventListener("install", () => {
   self.skipWaiting();
@@ -89,4 +89,68 @@ self.addEventListener("notificationclick", (event) => {
       return self.clients.openWindow(target);
     })(),
   );
+});
+
+// ---------------------------------------------------------------- Today widget
+// Windows 11 Widgets board shows PWA widgets declared in the manifest's `widgets` list. The board asks
+// the service worker to render them: we fetch the Adaptive Card template and today's data (with this
+// device's sign-in cookie) and hand both over. Browsers without widget support never fire these events.
+
+async function renderWidget(widget) {
+  if (!self.widgets || !widget || !widget.definition) return;
+  const def = widget.definition;
+  const [template, data] = await Promise.all([
+    fetch(def.msAcTemplate || "/widgets/today-template.json").then((r) => r.text()),
+    fetch(def.data || "/api/widgets/today", { credentials: "include", cache: "no-store" }).then((r) => r.text()),
+  ]);
+  await self.widgets.updateByTag(def.tag, { template, data });
+}
+
+async function renderAllWidgets() {
+  if (!self.widgets) return;
+  const w = await self.widgets.getByTag("today");
+  if (w) await renderWidget(w);
+}
+
+self.addEventListener("widgetinstall", (event) => {
+  event.waitUntil(
+    (async () => {
+      await renderWidget(event.widget);
+      // Refresh in the background roughly as often as the manifest asks (`update`, seconds).
+      const every = (event.widget.definition.update || 900) * 1000;
+      try {
+        if (self.registration.periodicSync) await self.registration.periodicSync.register("widget-today", { minInterval: every });
+      } catch {
+        /* periodic sync not allowed: the widget still refreshes when shown and on Refresh */
+      }
+    })(),
+  );
+});
+
+self.addEventListener("widgetresume", (event) => event.waitUntil(renderWidget(event.widget)));
+
+self.addEventListener("widgetclick", (event) => {
+  if (event.action === "refresh") event.waitUntil(renderWidget(event.widget));
+  else if (event.action === "open") event.waitUntil(self.clients.openWindow("/today"));
+});
+
+self.addEventListener("widgetuninstall", (event) => {
+  event.waitUntil(
+    (async () => {
+      try {
+        if (self.registration.periodicSync && event.instanceId && event.widget && event.widget.instances.length <= 1) await self.registration.periodicSync.unregister("widget-today");
+      } catch {
+        /* ignore */
+      }
+    })(),
+  );
+});
+
+self.addEventListener("periodicsync", (event) => {
+  if (event.tag === "widget-today") event.waitUntil(renderAllWidgets());
+});
+
+// The app asks for a refresh after changes (tick a task, add an event) so the widget doesn't lag.
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "daybook:widgets") event.waitUntil(renderAllWidgets());
 });

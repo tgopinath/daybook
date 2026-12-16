@@ -1,0 +1,46 @@
+{
+  "type": "AdaptiveCard",
+  "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+  "version": "1.5",
+  "body": [
+    { "type": "TextBlock", "text": "${heading}", "weight": "Bolder", "size": "Medium", "wrap": true },
+    { "type": "TextBlock", "text": "${summary}", "isSubtle": true, "spacing": "None", "wrap": true },
+    {
+      "type": "Container",
+      "spacing": "Medium",
+      "items": [
+        {
+          "type": "ColumnSet",
+          "$data": "${tasks}",
+          "spacing": "Small",
+          "columns": [
+            { "type": "Column", "width": "auto", "items": [{ "type": "TextBlock", "text": "${mark}", "color": "Accent" }] },
+            { "type": "Column", "width": "stretch", "items": [{ "type": "TextBlock", "text": "${title}", "wrap": true, "maxLines": 2 }] },
+            { "type": "Column", "width": "auto", "items": [{ "type": "TextBlock", "text": "${when}", "isSubtle": true, "size": "Small" }] }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "Container",
+      "spacing": "Medium",
+      "$when": "${count(events) > 0}",
+      "items": [
+        { "type": "TextBlock", "text": "Events", "weight": "Bolder", "size": "Small" },
+        {
+          "type": "ColumnSet",
+          "$data": "${events}",
+          "spacing": "Small",
+          "columns": [
+            { "type": "Column", "width": "auto", "items": [{ "type": "TextBlock", "text": "${time}", "isSubtle": true, "size": "Small" }] },
+            { "type": "Column", "width": "stretch", "items": [{ "type": "TextBlock", "text": "${title}", "wrap": true, "maxLines": 1 }] }
+          ]
+        }
+      ]
+    }
+  ],
+  "actions": [
+    { "type": "Action.Execute", "title": "Open Today", "verb": "open" },
+    { "type": "Action.Execute", "title": "Refresh", "verb": "refresh" }
+  ]
+}

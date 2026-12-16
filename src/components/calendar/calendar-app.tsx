@@ -18,6 +18,7 @@ import { MonthView } from "./month-view";
 import { LayerToggles, SidePanel } from "./side-panel";
 import { TimeGrid } from "./time-grid";
 import { CalendarSyncDialog } from "./sync-dialog";
+import { useAutoSync, useConnectResult } from "./two-way-sync";
 import type { CalItem, CalView, CalendarFeed, Layers } from "./types";
 import { buildItems, isoRange, stepAnchor, viewDays, viewTitle } from "./utils";
 
@@ -59,6 +60,8 @@ export function CalendarApp() {
   const [dir, setDir] = useState(0);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [syncOpen, setSyncOpen] = useState(false);
+  useConnectResult();
+  useAutoSync();
   const tzRef = useRef(tz);
 
   // Restore view + layers (mobile defaults to Agenda).

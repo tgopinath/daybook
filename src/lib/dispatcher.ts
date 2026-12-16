@@ -1,4 +1,5 @@
 import "server-only";
+import { syncDueConnections } from "./calendar-sync/engine";
 import type { Reminder } from "@prisma/client";
 import { db } from "./db";
 import { notify } from "./notify";
@@ -338,14 +339,14 @@ async function resurfaceSnoozed(now: Date) {
 
 const g = globalThis as unknown as { __daybookDispatchRunning?: Promise<DispatchResult> };
 
-export type DispatchResult = { reminders: number; overdue: number; calendar: number; resurfaced: number; focus: number; ms: number; skipped?: boolean };
+export type DispatchResult = { reminders: number; overdue: number; calendar: number; resurfaced: number; focus: number; calendarSync: number; ms: number; skipped?: boolean };
 
 /** Runs one scheduler pass. Concurrent calls in the same process share the in-flight run. */
 export function runDispatcher(now = new Date()): Promise<DispatchResult> {
   if (g.__daybookDispatchRunning) return g.__daybookDispatchRunning.then((r) => ({ ...r, skipped: true }));
   const started = Date.now();
   const p = (async () => {
-    const out: DispatchResult = { reminders: 0, overdue: 0, calendar: 0, resurfaced: 0, focus: 0, ms: 0 };
+    const out: DispatchResult = { reminders: 0, overdue: 0, calendar: 0, resurfaced: 0, focus: 0, calendarSync: 0, ms: 0 };
     const step = async (name: keyof Omit<DispatchResult, "ms" | "skipped">, fn: (d: Date) => Promise<number>) => {
       try {
         out[name] = await fn(now);
@@ -358,6 +359,8 @@ export function runDispatcher(now = new Date()): Promise<DispatchResult> {
     await step("resurfaced", resurfaceSnoozed);
     await step("overdue", dispatchOverdue);
     await step("focus", dispatchFocus);
+    // Two-way Google/Outlook sync: a few connections per pass, each at most every 10 minutes.
+    await step("calendarSync", () => syncDueConnections());
     out.ms = Date.now() - started;
     return out;
   })();

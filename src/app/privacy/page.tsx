@@ -45,8 +45,18 @@ export default function PrivacyPage() {
           straight away.
         </Section>
 
+        <Section title="Shared lists and teams">
+          When you share a list or join one, the people in it see its tasks, due dates, who they&apos;re assigned to and who completed them, and your name and
+          profile photo. Nothing else in your diary is shared. The list owner can remove people at any time, and you can leave.
+        </Section>
+
+        <Section title="Calendar sync">
+          If you connect Google Calendar or Outlook, My Diary reads and writes events in your main calendar to keep both in step (and nothing else in that
+          account). The access tokens are stored encrypted. Disconnect in Calendar → Sync, or revoke access in your Google or Microsoft account.
+        </Section>
+
         <Section title="Location and voice">
-          Place reminders use your location only while My Diary is open, on your device. Your location isn&apos;t sent to My Diary&apos;s servers, and place
+          Place reminders use your location only while My Diary is open (or when you come back to it), on your device. Your location isn&apos;t sent to My Diary&apos;s servers, and place
           reminders are saved on that device only. Voice capture uses your browser&apos;s speech service to turn speech into text (in Chrome that&apos;s Google);
           My Diary only receives the text.
         </Section>
@@ -54,7 +64,7 @@ export default function PrivacyPage() {
         <Section title="Services that process data">
           <ul className="list-disc space-y-1.5 pl-5">
             <li>Vercel hosts the app, and Neon hosts the database (both in the United States).</li>
-            <li>Google handles Google sign-in when you use it.</li>
+            <li>Google handles Google sign-in when you use it, and Google or Microsoft hold the calendar you connect for two-way sync.</li>
             <li>Your browser&apos;s speech service turns speech into text if you use voice capture.</li>
             <li>Your browser&apos;s push service (for example Google, Mozilla or Apple) delivers reminder notifications if you turn them on.</li>
             <li>If the AI assistant is enabled, the messages you send it and a summary of your tasks and schedule go to the configured AI provider to answer you.</li>

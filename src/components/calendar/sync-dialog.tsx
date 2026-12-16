@@ -1,6 +1,6 @@
 "use client";
 import { useRef, useState } from "react";
-import { Download, Link2, Upload } from "lucide-react";
+import { ArrowLeftRight, Download, Link2, Upload } from "lucide-react";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/misc";
@@ -8,6 +8,7 @@ import { toast, toastError } from "@/components/ui/toast";
 import { confirm } from "@/components/ui/confirm";
 import { api, refresh, SUMMARY_KEYS, useApi } from "@/lib/client";
 import { CopyField } from "@/components/share/copy-field";
+import { TwoWaySection } from "./two-way-sync";
 
 type Sub = { available: boolean; reason?: string; url: string | null; createdAt?: string | null; lastUsedAt?: string | null };
 type ImportResult = { imported: number; found: number; duplicates: number; skipped: number; simplified: number };
@@ -15,13 +16,16 @@ type ImportResult = { imported: number; found: number; duplicates: number; skipp
 /** Calendar → Sync: subscribe link (ICS feed), .ics download and .ics import. */
 export function CalendarSyncDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title="Sync with other calendars" description="Works with Google Calendar, Outlook and Apple Calendar. No sign-in needed.">
+    <Dialog open={open} onOpenChange={onOpenChange} title="Sync with other calendars" description="Two-way sync with Google Calendar or Outlook, or a one-way link for any calendar app.">
       {open && (
         <div className="flex flex-col gap-6">
+          <Section icon={ArrowLeftRight} title="Two-way sync">
+            <TwoWaySection />
+          </Section>
           <SubscribeSection />
           <FileSection />
           <p className="text-[12px] text-fg-3">
-            Changes you make in Google or Outlook don&apos;t come back here. To bring events in, import an .ics file exported from them.
+            The subscribe link and .ics files are one-way. For changes to come back here, use two-way sync above.
           </p>
         </div>
       )}

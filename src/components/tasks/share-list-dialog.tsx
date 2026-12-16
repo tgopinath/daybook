@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useState } from "react";
 import { RefreshCw, Share, Trash2 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
@@ -82,6 +83,9 @@ function Body({ defaultScope }: { defaultScope: string }) {
 
   return (
     <div className="flex flex-col gap-5">
+      <Link href="/shared" className="rounded-[12px] border border-line bg-surface-2 px-3 py-2.5 text-[13px] text-fg-2 hover:text-fg">
+        <span className="font-medium text-fg">Want people to edit it with you?</span> Share a project as an editable list and invite them, or make a team. Open Shared →
+      </Link>
       <div className="flex flex-col gap-2">
         <label className="flex flex-col gap-1">
           <span className="text-[12px] font-medium text-fg-3">List</span>
@@ -114,7 +118,7 @@ function Body({ defaultScope }: { defaultScope: string }) {
 
       {data && data.items.length > 0 && (
         <div className="flex flex-col gap-3">
-          <h3 className="text-[15px] font-semibold">Shared lists</h3>
+          <h3 className="text-[15px] font-semibold">Read-only links</h3>
           {data.items.map((l) => (
             <div key={l.id} className="flex flex-col gap-2 rounded-[14px] border border-line p-3">
               <div className="flex items-baseline justify-between gap-2">

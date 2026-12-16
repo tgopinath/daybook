@@ -114,6 +114,15 @@ model User {
   appLinks          AppLink[]
   focusSessions     FocusSession[]
   shareLinks        ShareLink[]
+  // Shared lists & teams (pending migration 20261216090000_teams_calendar_sync)
+  teamsOwned        Team[]             @relation("TeamOwner")
+  teamMemberships   TeamMember[]
+  sharedListsOwned  SharedList[]       @relation("SharedListOwner")
+  sharedListMemberships SharedListMember[]
+  invitesSent       ShareInvite[]      @relation("InviteSender")
+  taskAssignments   TaskAssignment[]   @relation("TaskAssignee")
+  // Two-way calendar sync (same pending migration)
+  calendarConnections CalendarConnection[]
 }
 
 model Session {
@@ -203,6 +212,7 @@ model Project {
   createdAt DateTime @default(now())
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   tasks     Task[]
+  sharedList SharedList?
 
   @@unique([userId, name])
   @@index([userId])
@@ -262,6 +272,7 @@ model Task {
   subtasks       Subtask[]
   tags           TaskTag[]
   attachments    Attachment[]
+  assignment     TaskAssignment?
 
   @@index([userId, status])
   @@index([userId, dueDate])
@@ -411,6 +422,7 @@ model CalendarEvent {
   category    Category?  @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   tasks       Task[]
   reminders   Reminder[]
+  syncLinks   CalendarEventLink[]
 
   @@index([userId, start])
 }
@@ -1015,4 +1027,148 @@ model ShareLink {
   user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, kind])
+}
+
+// ---------------------------------------------------------------------------------------------
+// Shared lists & teams. Only new tables, so the app keeps working before the migration is
+// applied (prisma/pending-migrations/20261216090000_teams_calendar_sync); callers cope with the
+// tables missing.
+// A shared list is one of the owner's projects opened up to other accounts. Its tasks stay owned
+// by the list owner (Task.userId), so they keep showing in the owner's own views; members reach
+// them through /shared/<id> and /api/shared-lists, which check membership on every request.
+
+model Team {
+  id        String       @id @default(cuid())
+  ownerId   String
+  name      String
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  owner     User         @relation("TeamOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  members   TeamMember[]
+  lists     SharedList[]
+  invites   ShareInvite[]
+
+  @@index([ownerId])
+}
+
+model TeamMember {
+  id        String   @id @default(cuid())
+  teamId    String
+  userId    String
+  role      String   @default("editor") // editor | viewer (the owner isn't a row)
+  createdAt DateTime @default(now())
+  team      Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, userId])
+  @@index([userId])
+}
+
+model SharedList {
+  id        String             @id @default(cuid())
+  projectId String             @unique
+  ownerId   String
+  teamId    String?            // everyone in this team can open the list too
+  createdAt DateTime           @default(now())
+  updatedAt DateTime           @updatedAt
+  project   Project            @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  owner     User               @relation("SharedListOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  team      Team?              @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  members   SharedListMember[]
+  invites   ShareInvite[]
+
+  @@index([ownerId])
+  @@index([teamId])
+}
+
+model SharedListMember {
+  id        String     @id @default(cuid())
+  listId    String
+  userId    String
+  role      String     @default("editor") // editor | viewer
+  createdAt DateTime   @default(now())
+  list      SharedList @relation(fields: [listId], references: [id], onDelete: Cascade)
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([listId, userId])
+  @@index([userId])
+}
+
+/// An invite link to a team or a shared list. The token works like ShareLink's: SHA-256 for lookup, AES-GCM copy for the sender.
+model ShareInvite {
+  id           String      @id @default(cuid())
+  kind         String      // team | list
+  teamId       String?
+  listId       String?
+  invitedById  String
+  email        String?     // optional: who it was emailed to (any signed-in account can still accept)
+  role         String      @default("editor")
+  tokenHash    String      @unique
+  tokenEnc     String
+  maxUses      Int         @default(1)
+  uses         Int         @default(0)
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  createdAt    DateTime    @default(now())
+  team         Team?       @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  list         SharedList? @relation(fields: [listId], references: [id], onDelete: Cascade)
+  invitedBy    User        @relation("InviteSender", fields: [invitedById], references: [id], onDelete: Cascade)
+
+  @@index([teamId])
+  @@index([listId])
+}
+
+/// Who a task in a shared list is assigned to (and who added it, when that wasn't the owner).
+model TaskAssignment {
+  id           String   @id @default(cuid())
+  taskId       String   @unique
+  assigneeId   String?
+  createdById  String?
+  completedById String?
+  updatedAt    DateTime @updatedAt
+  task         Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  assignee     User?    @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+
+  @@index([assigneeId])
+}
+
+// ---------------------------------------------------------------------------------------------
+// Two-way sync with Google Calendar / Outlook (Microsoft Graph). OAuth refresh tokens are stored
+// AES-GCM encrypted. CalendarEventLink maps a local event to the remote event id; eventId is set
+// to null when the local event is hard-deleted so the next sync can delete the remote copy.
+
+model CalendarConnection {
+  id              String              @id @default(cuid())
+  userId          String
+  provider        String              // google | microsoft
+  accountEmail    String?
+  calendarId      String              @default("primary")
+  refreshTokenEnc String
+  accessTokenEnc  String?
+  accessExpires   DateTime?
+  syncToken       String?             // Google nextSyncToken / Graph deltaLink
+  lastSyncedAt    DateTime?
+  lastError       String?
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+  user            User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  links           CalendarEventLink[]
+
+  @@unique([userId, provider])
+}
+
+model CalendarEventLink {
+  id             String             @id @default(cuid())
+  connectionId   String
+  eventId        String?
+  externalId     String
+  etag           String?            // remote version we last saw or wrote (Google etag / Graph changeKey)
+  localUpdatedAt DateTime           // CalendarEvent.updatedAt when last synced
+  createdAt      DateTime           @default(now())
+  connection     CalendarConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  event          CalendarEvent?     @relation(fields: [eventId], references: [id], onDelete: SetNull)
+
+  @@unique([connectionId, externalId])
+  @@unique([connectionId, eventId])
+  @@index([eventId])
 }

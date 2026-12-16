@@ -4,7 +4,14 @@ Migrations in this folder are **not applied yet**. `scripts/vercel-build.mjs` ru
 `prisma migrate deploy` on every Vercel build, and that only reads `prisma/migrations/`,
 so anything here stays out of the live database until you move it.
 
-None right now. `20261215090000_share_links` was moved to `prisma/migrations/` on 16 Dec 2026.
+Waiting:
+
+- `20261216090000_teams_calendar_sync` — shared lists and teams (`Team`, `TeamMember`, `SharedList`,
+  `SharedListMember`, `ShareInvite`, `TaskAssignment`) and two-way calendar sync (`CalendarConnection`,
+  `CalendarEventLink`). New tables and foreign keys only; no existing table changes, so the app keeps
+  working before it's applied (those features say they need the update).
+
+`20261215090000_share_links` was moved to `prisma/migrations/` on 16 Dec 2026.
 
 To apply a future one:
 

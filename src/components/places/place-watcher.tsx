@@ -28,8 +28,10 @@ async function alert(title: string, body: string) {
 }
 
 /**
- * Checks place reminders against this device's location while My Diary is open.
- * Browsers don't let web apps track location in the background, so nothing fires when the app is closed.
+ * Checks place reminders against this device's location while My Diary is open (including a background tab on
+ * desktop browsers), and again the moment you come back to it. Browsers give web apps no background geofencing:
+ * service workers can't read the location and phones pause watching when the app is hidden, so nothing fires
+ * while the app is closed.
  */
 export function PlaceWatcher() {
   const watchId = useRef<number | null>(null);
@@ -43,27 +45,33 @@ export function PlaceWatcher() {
       watchId.current = null;
     };
 
+    const onPosition = (p: GeolocationPosition) => {
+      const pos = { lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy };
+      const list = loadPlaces();
+      let changed = false;
+      const next = list.map((r) => {
+        const res = evaluate(r, pos);
+        if (!res) return r;
+        changed = true;
+        if (res === "fire") void alert(r.title, `You're near ${r.place}`);
+        return applyResult(r, res);
+      });
+      if (changed) savePlaces(next);
+    };
+
     const sync = async () => {
       const wanted = loadPlaces().some((r) => r.active);
       if (!wanted) return stop();
       if (watchId.current !== null || !(await locationAllowed()) || cancelled) return;
-      watchId.current = navigator.geolocation.watchPosition(
-        (p) => {
-          const pos = { lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy };
-          const list = loadPlaces();
-          let changed = false;
-          const next = list.map((r) => {
-            const res = evaluate(r, pos);
-            if (!res) return r;
-            changed = true;
-            if (res === "fire") void alert(r.title, `You're near ${r.place}`);
-            return applyResult(r, res);
-          });
-          if (changed) savePlaces(next);
-        },
-        () => stop(), // permission revoked or unavailable; PlaceReminders shows the state
-        { enableHighAccuracy: true, maximumAge: 30_000, timeout: 60_000 },
-      );
+      watchId.current = navigator.geolocation.watchPosition(onPosition, () => stop(), { enableHighAccuracy: true, maximumAge: 30_000, timeout: 60_000 });
+    };
+
+    // Coming back to the app (unlocking the phone, switching back to the tab or the installed app) checks
+    // the location straight away, because phones pause location watching while a web app is in the background.
+    const onVisible = async () => {
+      if (document.visibilityState !== "visible" || !loadPlaces().some((r) => r.active) || !(await locationAllowed())) return;
+      navigator.geolocation.getCurrentPosition(onPosition, () => {}, { enableHighAccuracy: true, maximumAge: 60_000, timeout: 30_000 });
+      void sync();
     };
 
     void sync();
@@ -71,11 +79,13 @@ export function PlaceWatcher() {
     const onChange = () => void sync();
     window.addEventListener(PLACES_EVENT, onChange);
     window.addEventListener("storage", onStorage);
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       cancelled = true;
       stop();
       window.removeEventListener(PLACES_EVENT, onChange);
       window.removeEventListener("storage", onStorage);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, []);
 
