@@ -4,19 +4,14 @@ Migrations in this folder are **not applied yet**. `scripts/vercel-build.mjs` ru
 `prisma migrate deploy` on every Vercel build, and that only reads `prisma/migrations/`,
 so anything here stays out of the live database until you move it.
 
-| Migration | Adds | Needed for |
-| --- | --- | --- |
-| `20261215090000_share_links` | `ShareLink` table | Calendar subscribe link (ICS feed) and read-only list share links |
+None right now. `20261215090000_share_links` was moved to `prisma/migrations/` on 16 Dec 2026.
 
-Until it's applied, the app works as before: the subscribe link and list sharing show
-"Needs a database update" and everything else (ICS download and import, focus timer,
-voice capture, place reminders, the Today view) works without it.
+To apply a future one:
 
-To apply:
 
 ```bash
-git mv prisma/pending-migrations/20261215090000_share_links prisma/migrations/
-git commit -m "Apply share links migration"
+git mv prisma/pending-migrations/<name> prisma/migrations/
+git commit -m "Apply <name> migration"
 git push            # Vercel runs prisma migrate deploy during the build
 ```
 

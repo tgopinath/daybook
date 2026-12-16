@@ -217,11 +217,7 @@ Reminders → **Places**: "remind me when I'm near…" with a place from *Where 
 
 ### Pending migrations
 
-`scripts/vercel-build.mjs` applies `prisma/migrations` on every Vercel build, so new migrations that shouldn't go live yet wait in `prisma/pending-migrations/` (see its README). The schema already has the models; until a migration is moved across, the features that need it say "Not available yet" and everything else works.
-
-| Migration | Adds | Used by |
-| --- | --- | --- |
-| `20261215090000_share_links` | `ShareLink` | Calendar subscribe link, shared list links |
+`scripts/vercel-build.mjs` applies `prisma/migrations` on every Vercel build, so new migrations that shouldn't go live yet wait in `prisma/pending-migrations/` (see its README). None are waiting right now; `20261215090000_share_links` (the `ShareLink` table for the calendar subscribe link and shared list links) was applied on 16 Dec 2026.
 
 ## Keyboard shortcuts
 
